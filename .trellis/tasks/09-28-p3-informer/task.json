@@ -40,7 +40,7 @@
     "formal_total": 105,
     "budget": "runs/p3-development/20261018-budget-recheck/budget.json",
     "evidence": ".trellis/tasks/09-28-p3-informer/research/implementation-evidence.md",
-    "next_step": "P3 remains in_progress/preview with AC7-AC10 open. The 2026-10-19 paired official seed2023 CUDA processes first differ at update 1 in two tokenConv weight gradients after equal observed init/data/random-key/dropout/forward; backward operator and M_top were not directly traced. The original complete official epoch1 weights are absent, so its batch100 and checkpoint-selection cause remains open. Preserve both cost-limited one-step attempts and old failed/full suites. A further bounded capture needs separately reviewed GPU/disk limits; current-source ETTh2 cross-training seeds, ETTh1/H720 margin, GPU1/H720, cement/export and whole-matrix disk upper bound remain unmeasured. No new formal-suite budget approval readiness, freeze or launch; keep P2, WaveForM and P4 boundaries.",
+    "next_step": "P3 remains in_progress/preview, AC7-AC10 open. New two-process official ETTh2/H96 seed2023 first-update backward probe used its full allowance: equal initial/data/four random-key/four M_top/12 dropout/observed upstream cotangents; only two tokenConv weight gradients differ before Adam/update. This bounds new-process first observed difference to tokenConv backward-weight or accumulation, not a named kernel or the old full run batch100/D4 cause. Preserve the original controller path failure and both attempts; current controller timeout/disk branch does not terminate the nested CUDA child and must be reviewed before reuse under new approval. Old full-run epoch1 weights remain absent. Current-source cross-seed ETTh2, full ETTh1/H720, GPU1/H720, cement/export and matrix disk upper bound remain unmeasured. No new formal-suite budget approval readiness, freeze or launch; parent stays in_progress.",
     "rerun_executor_status": "failed",
     "rerun_executor_ended_utc": "2026-10-14T19:30:29.163639+00:00",
     "rerun_entries": 96,
@@ -72,6 +72,7 @@
     "same_run_checkpoint_diagnostic": "runs/p3-development/20261018-same-run-checkpoints/attempt-002/capture-summary.json",
     "same_run_replay_val": "runs/p3-development/20261018-same-run-checkpoints/attempt-002/replay/report-val.json",
     "same_run_replay_test": "runs/p3-development/20261018-same-run-checkpoints/attempt-002/replay/report-test.json",
-    "official_to_official_trajectory": "runs/p3-development/20261019-official-trajectory/comparison.json"
+    "official_to_official_trajectory": "runs/p3-development/20261019-official-trajectory/comparison.json",
+    "official_backward_probe": "runs/p3-development/20261019-official-backward/comparison.json"
   }
 }
