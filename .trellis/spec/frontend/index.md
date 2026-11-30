@@ -1,12 +1,17 @@
 # Frontend Development Guidelines
 
-> Best practices for frontend development in this project.
+> **Status: Not Applicable** — FerroTS has no web or desktop frontend layer.
 
 ---
 
 ## Overview
 
-This directory contains guidelines for frontend development. Fill in each file with your project's specific conventions.
+FerroTS is a pure Rust CLI/library workspace (`crates/ferrots-*`) with Python reference and validation scripts (`tools/`). There is **no frontend application, UI framework, or browser runtime** in this repository:
+
+- Desktop UI is explicitly out of scope (`.trellis/tasks/09-28-ferrots-implementation/prd.md` and `.trellis/tasks/09-28-p4-experiment-platform/prd.md`).
+- Planned P4 reporting (`09-28-p4-experiment-platform`) generates static Markdown/HTML reports from verified run artifacts (with no raw private data rows), and planned P5 serving (`09-28-p5-precision-serving`) provides an HTTP prediction endpoint without a UI.
+
+For all active project conventions, read [Backend Development Guidelines](../backend/index.md). Populate the files below only if a future approved task introduces a dedicated frontend package or UI application.
 
 ---
 
@@ -14,25 +19,12 @@ This directory contains guidelines for frontend development. Fill in each file w
 
 | Guide | Description | Status |
 |-------|-------------|--------|
-| [Directory Structure](./directory-structure.md) | Module organization and file layout | To fill |
-| [Component Guidelines](./component-guidelines.md) | Component patterns, props, composition | To fill |
-| [Hook Guidelines](./hook-guidelines.md) | Custom hooks, data fetching patterns | To fill |
-| [State Management](./state-management.md) | Local state, global state, server state | To fill |
-| [Quality Guidelines](./quality-guidelines.md) | Code standards, forbidden patterns | To fill |
-| [Type Safety](./type-safety.md) | Type patterns, validation | To fill |
-
----
-
-## How to Fill These Guidelines
-
-For each guideline file:
-
-1. Document your project's **actual conventions** (not ideals)
-2. Include **code examples** from your codebase
-3. List **forbidden patterns** and why
-4. Add **common mistakes** your team has made
-
-The goal is to help AI assistants and new team members understand how YOUR project works.
+| [Directory Structure](./directory-structure.md) | Not applicable (no frontend codebase) | Not applicable |
+| [Component Guidelines](./component-guidelines.md) | Not applicable (no UI components) | Not applicable |
+| [Hook Guidelines](./hook-guidelines.md) | Not applicable (no frontend hooks) | Not applicable |
+| [State Management](./state-management.md) | Not applicable (no client state) | Not applicable |
+| [Quality Guidelines](./quality-guidelines.md) | Not applicable (no frontend linter/test suite) | Not applicable |
+| [Type Safety](./type-safety.md) | Not applicable (no TypeScript/JS app) | Not applicable |
 
 ---
 

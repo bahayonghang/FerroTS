@@ -1,51 +1,7 @@
 # State Management
 
-> How state is managed in this project.
+> **Status: Not Applicable** — FerroTS has no client/UI state layer.
 
----
+Persistent experiment, optimizer, scheduler, and RNG state is managed in Rust via immutable checkpoint bundles and content-addressed file caches.
 
-## Overview
-
-<!--
-Document your project's state management conventions here.
-
-Questions to answer:
-- What state management solution do you use?
-- How is local vs global state decided?
-- How do you handle server state?
-- What are the patterns for derived state?
--->
-
-(To be filled by the team)
-
----
-
-## State Categories
-
-<!-- Local state, global state, server state, URL state -->
-
-(To be filled by the team)
-
----
-
-## When to Use Global State
-
-<!-- Criteria for promoting state to global -->
-
-(To be filled by the team)
-
----
-
-## Server State
-
-<!-- How server data is cached and synchronized -->
-
-(To be filled by the team)
-
----
-
-## Common Mistakes
-
-<!-- State management mistakes your team has made -->
-
-(To be filled by the team)
+See [Backend Storage & Persistence Guidelines](../backend/database-guidelines.md) and [iTransformer and Resume](../backend/itransformer-training.md) for actual state contracts. Populate this file only if a future approved task introduces a frontend state layer.

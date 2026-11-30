@@ -1,59 +1,7 @@
 # Component Guidelines
 
-> How components are built in this project.
+> **Status: Not Applicable** — FerroTS has no UI component layer.
 
----
+There are no web, desktop, or UI components in this repository. Planned P4 experiment reports are static Markdown/HTML summaries without interactive client component trees, and private reports must never embed raw data rows.
 
-## Overview
-
-<!--
-Document your project's component conventions here.
-
-Questions to answer:
-- What component patterns do you use?
-- How are props defined?
-- How do you handle composition?
-- What accessibility standards apply?
--->
-
-(To be filled by the team)
-
----
-
-## Component Structure
-
-<!-- Standard structure of a component file -->
-
-(To be filled by the team)
-
----
-
-## Props Conventions
-
-<!-- How props should be defined and typed -->
-
-(To be filled by the team)
-
----
-
-## Styling Patterns
-
-<!-- How styles are applied (CSS modules, styled-components, Tailwind, etc.) -->
-
-(To be filled by the team)
-
----
-
-## Accessibility
-
-<!-- A11y requirements and patterns -->
-
-(To be filled by the team)
-
----
-
-## Common Mistakes
-
-<!-- Component-related mistakes your team has made -->
-
-(To be filled by the team)
+See [Backend Index](../backend/index.md) for active implementation conventions. Populate this file only if a future approved task introduces a UI layer.
