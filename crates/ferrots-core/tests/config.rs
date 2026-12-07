@@ -271,3 +271,61 @@ fn informer_configuration_rejects_invalid_decoder_and_dimensions() {
     c.data.future_known_columns = vec!["known".into()];
     assert!(c.validate().is_err());
 }
+
+#[test]
+fn waveform_configuration_requires_ordered_all_channel_forecasts() {
+    let valid = r#"
+[data]
+path = "synthetic.csv"
+input_columns = ["a", "b", "c", "d", "e", "f", "g"]
+target_columns = ["a", "b", "c", "d", "e", "f", "g"]
+[model]
+name = "waveform"
+"#;
+    let config = Config::from_toml(valid, Overrides::default()).unwrap();
+    let defaults = match config.model {
+        ModelSpec::Waveform {
+            levels,
+            node_dim,
+            width,
+            top_k,
+            layers,
+            dropout,
+        } => (levels, node_dim, width, top_k, layers, dropout),
+        other => panic!("unexpected model {other:?}"),
+    };
+    assert_eq!(defaults, (3, 40, 32, 6, 3, 0.30));
+    assert!(config.model.trainable());
+    let encoded = toml::to_string(&config).unwrap();
+    assert_eq!(
+        toml::to_string(&Config::from_toml(&encoded, Overrides::default()).unwrap()).unwrap(),
+        encoded
+    );
+
+    for invalid in [
+        "levels=0",
+        "node_dim=0",
+        "width=6",
+        "top_k=0",
+        "top_k=8",
+        "layers=0",
+        "layers=128",
+        "dropout=1.0",
+        "wavelet='db2'",
+        "[window]\ngap=1",
+    ] {
+        assert!(
+            Config::from_toml(&format!("{valid}{invalid}\n"), Overrides::default()).is_err(),
+            "{invalid}"
+        );
+    }
+    let mut subset = config.clone();
+    subset.data.target_columns.pop();
+    assert!(subset.validate().is_err());
+    let mut reordered = config.clone();
+    reordered.data.target_columns.swap(0, 1);
+    assert!(reordered.validate().is_err());
+    let mut with_future = config;
+    with_future.data.future_known_columns = vec!["known".into()];
+    assert!(with_future.validate().is_err());
+}

@@ -1,5 +1,7 @@
 //! Static model dispatch shared by training, checkpoints and evaluation.
-use crate::{Mode, baselines::Baseline, informer::Informer, itransformer::ITransformer};
+use crate::{
+    Mode, baselines::Baseline, informer::Informer, itransformer::ITransformer, waveform::Waveform,
+};
 use candle_core::{Device, Result, Tensor, Var};
 use ferrots_core::{
     config::{Config, ModelSpec, WindowSpec},
@@ -44,6 +46,7 @@ pub enum ForecastModel {
     Baseline(Baseline),
     ITransformer(ITransformer),
     Informer(Informer),
+    Waveform(Waveform),
 }
 impl ForecastModel {
     pub fn new(
@@ -61,6 +64,11 @@ impl ForecastModel {
         if matches!(spec, ModelSpec::Informer { .. }) {
             return Ok(Self::Informer(Informer::new(
                 spec, window, channels, 4, seed, device,
+            )?));
+        }
+        if matches!(spec, ModelSpec::Waveform { .. }) {
+            return Ok(Self::Waveform(Waveform::new(
+                spec, window, channels, seed, device,
             )?));
         }
         Ok(Self::Baseline(Baseline::new(
@@ -115,6 +123,7 @@ impl ForecastModel {
             Self::Baseline(m) => &m.spec,
             Self::ITransformer(m) => &m.spec,
             Self::Informer(m) => &m.spec,
+            Self::Waveform(m) => &m.spec,
         }
     }
     pub fn window(&self) -> &WindowSpec {
@@ -122,6 +131,7 @@ impl ForecastModel {
             Self::Baseline(m) => &m.window,
             Self::ITransformer(m) => &m.window,
             Self::Informer(m) => &m.window,
+            Self::Waveform(m) => &m.window,
         }
     }
     pub fn channels(&self) -> usize {
@@ -129,6 +139,7 @@ impl ForecastModel {
             Self::Baseline(m) => m.channels,
             Self::ITransformer(m) => m.channels,
             Self::Informer(m) => m.channels,
+            Self::Waveform(m) => m.channels,
         }
     }
     pub fn named_parameters(&self) -> Vec<(String, Var)> {
@@ -136,6 +147,7 @@ impl ForecastModel {
             Self::Baseline(m) => m.named_parameters(),
             Self::ITransformer(m) => m.named_parameters(),
             Self::Informer(m) => m.named_parameters(),
+            Self::Waveform(m) => m.named_parameters(),
         }
     }
     pub fn weights(&self) -> &BTreeMap<String, Tensor> {
@@ -143,6 +155,7 @@ impl ForecastModel {
             Self::Baseline(m) => m.weights(),
             Self::ITransformer(m) => m.weights(),
             Self::Informer(m) => m.weights(),
+            Self::Waveform(m) => m.weights(),
         }
     }
     pub fn sampling_rng(&self) -> &ReferenceRng {
@@ -150,6 +163,7 @@ impl ForecastModel {
             Self::Baseline(m) => m.sampling_rng(),
             Self::ITransformer(m) => m.sampling_rng(),
             Self::Informer(m) => m.sampling_rng(),
+            Self::Waveform(m) => m.sampling_rng(),
         }
     }
     /// Stateful CUDA dropout exists only on Informer; other models derive masks
@@ -175,6 +189,7 @@ impl ForecastModel {
             Self::Baseline(m) => m.is_frozen(),
             Self::ITransformer(m) => m.is_frozen(),
             Self::Informer(m) => m.is_frozen(),
+            Self::Waveform(m) => m.is_frozen(),
         }
     }
     pub fn load_weights(&self, weights: &BTreeMap<String, Tensor>) -> Result<()> {
@@ -182,6 +197,7 @@ impl ForecastModel {
             Self::Baseline(m) => m.load_weights(weights),
             Self::ITransformer(m) => m.load_weights(weights),
             Self::Informer(m) => m.load_weights(weights),
+            Self::Waveform(m) => m.load_weights(weights),
         }
     }
     /// Persistent non-parameter state, copied independently from the live model.
@@ -204,6 +220,7 @@ impl ForecastModel {
             Self::Baseline(m) => Ok(Self::Baseline(m.freeze_for_eval()?)),
             Self::ITransformer(m) => Ok(Self::ITransformer(m.freeze_for_eval()?)),
             Self::Informer(m) => Ok(Self::Informer(m.freeze_for_eval()?)),
+            Self::Waveform(m) => Ok(Self::Waveform(m.freeze_for_eval()?)),
         }
     }
     pub fn forward(&self, input: &ModelInput) -> Result<Tensor> {
@@ -218,6 +235,7 @@ impl ForecastModel {
             Self::Baseline(m) => m.forward(input),
             Self::ITransformer(m) => m.forward(input, context),
             Self::Informer(m) => m.forward(input, context),
+            Self::Waveform(m) => m.forward(input, context),
         }
     }
     pub fn forward_with_samples(

@@ -61,9 +61,11 @@ impl Baseline {
         }
         if matches!(
             spec,
-            ModelSpec::Itransformer { .. } | ModelSpec::Informer { .. }
+            ModelSpec::Itransformer { .. }
+                | ModelSpec::Informer { .. }
+                | ModelSpec::Waveform { .. }
         ) {
-            candle_core::bail!("transformer models require the common model constructor");
+            candle_core::bail!("non-baseline models require the common model constructor");
         }
         if let ModelSpec::SeasonalNaive { period } = spec
             && (*period == 0 || *period > window.lookback)
@@ -224,8 +226,10 @@ impl Baseline {
             candle_core::bail!("model input shape/dtype mismatch");
         }
         match self.spec {
-            ModelSpec::Itransformer { .. } | ModelSpec::Informer { .. } => {
-                candle_core::bail!("transformer model is not a baseline")
+            ModelSpec::Itransformer { .. }
+            | ModelSpec::Informer { .. }
+            | ModelSpec::Waveform { .. } => {
+                candle_core::bail!("{} is not a baseline", self.spec.name())
             }
             ModelSpec::LastValue => x
                 .narrow(1, l - 1, 1)?

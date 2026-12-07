@@ -141,6 +141,48 @@ pub static MODELS: &[ModelDescriptor] = &[
         ],
         ..LOCAL
     },
+    ModelDescriptor {
+        name: "waveform",
+        source_files: &[
+            "crates/ferrots-nn/src/waveform.rs",
+            "crates/ferrots-nn/src/waveform_haar.rs",
+        ],
+        target_mode: "all_inputs",
+        reproduction_status: "preview",
+        parameters: &[
+            ParameterSchema {
+                name: "levels",
+                value_type: "positive_haar_depth",
+                default: "3",
+            },
+            ParameterSchema {
+                name: "node_dim",
+                value_type: "positive_integer",
+                default: "40",
+            },
+            ParameterSchema {
+                name: "width",
+                value_type: "positive_multiple_of_four",
+                default: "32",
+            },
+            ParameterSchema {
+                name: "top_k",
+                value_type: "positive_integer_at_most_channels",
+                default: "6",
+            },
+            ParameterSchema {
+                name: "layers",
+                value_type: "positive_gp_depth",
+                default: "3",
+            },
+            ParameterSchema {
+                name: "dropout",
+                value_type: "finite_probability_below_one",
+                default: "0.30",
+            },
+        ],
+        ..LOCAL
+    },
     LOCAL,
     ModelDescriptor {
         name: "seasonal_naive",

@@ -302,6 +302,214 @@ fn informer_dropout_sampling_and_batchnorm_match_across_fresh_cli_processes() ->
     recovery_cases(true)
 }
 
+#[cfg(feature = "cuda")]
+#[test]
+fn waveform_validation_boundary_matches_across_fresh_cli_processes() -> R {
+    let device = Device::new_cuda(0)?;
+    let mut config = Config {
+        model: ModelSpec::Waveform {
+            levels: 3,
+            node_dim: 4,
+            width: 8,
+            top_k: 2,
+            layers: 2,
+            dropout: 0.3,
+        },
+        ..Config::default()
+    };
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_nanos();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../runs/waveform-development")
+        .join(format!("resume-process-cuda-{nonce}"));
+    fs::create_dir_all(&root)?;
+    eprintln!("WaveForM resume process attempt: {}", root.display());
+    config.data.path = root.join("synthetic.csv");
+    config.data.cache_dir = root.join("cache");
+    config.output.root = root.join("runs");
+    config.data.input_columns = vec!["x".into(), "y".into(), "z".into()];
+    config.data.target_columns = config.data.input_columns.clone();
+    config.data.interval_seconds = 3600;
+    config.data.split = SplitSpec::Rows {
+        train_end: 33,
+        validation_end: 57,
+        test_end: 81,
+    };
+    config.window.lookback = 9;
+    config.window.horizon = 15;
+    config.train.device = "cuda:0".into();
+    config.train.seed = 2021;
+    config.train.batch_size = 3;
+    config.train.accumulation_steps = 1;
+    config.train.max_epochs = 2;
+    config.train.patience = 3;
+    config.train.learning_rate = 0.001;
+    let mut csv = "date,x,y,z\n".to_owned();
+    for i in 0..81 {
+        let t = i as f64;
+        csv.push_str(&format!(
+            "2024-01-{:02} {:02}:00:00,{},{},{}\n",
+            i / 24 + 1,
+            i % 24,
+            (t * 0.23).sin() + t * 0.01,
+            (t * 0.37).cos() - t * 0.02,
+            (t * 0.11).sin() * (t * 0.29).cos()
+        ));
+    }
+    fs::write(&config.data.path, csv)?;
+    common::write_config(&root, &config);
+    let data = Dataset::load(&config.data, &config.window, None)?;
+    assert_eq!(data.index.counts, [10, 10, 10]);
+    assert_eq!(data.index.counts[0] % config.train.batch_size, 1);
+    let steps_per_epoch = data.index.counts[0].div_ceil(config.train.batch_size);
+    // Every CLI invocation is a separate process. Persist all runs under the
+    // development evidence directory, including a failed attempt's checkpoints.
+    let continuous = train(&root, "continuous", None);
+    let paused = train(&root, "interrupted", Some(steps_per_epoch));
+    assert_eq!(paused["phase"], "validate");
+    assert_eq!(paused["optimizer_steps"], steps_per_epoch);
+    assert_eq!(paused["epochs"].as_array().unwrap().len(), 0);
+    let freeze = waveform_validation_freeze(&run_dir(&paused).join("last"), &device)?;
+    let restored = resume(&run_dir(&paused).join("last"), None);
+    for summary in [&continuous, &paused, &restored] {
+        assert_eq!(summary["access"]["windows"][2], 0);
+    }
+    assert_eq!(continuous["epochs"].as_array().unwrap().len(), 2);
+    assert_eq!(restored["epochs"].as_array().unwrap().len(), 2);
+    let mut comparison = compare(
+        &run_dir(&continuous).join("last"),
+        &run_dir(&restored).join("last"),
+        &device,
+    )?;
+    assert_eq!(comparison["optimizer_steps"], 2 * steps_per_epoch);
+    assert_eq!(comparison["scheduler_applied_epoch"], 1);
+    assert_eq!(comparison["test_windows"], 0);
+    comparison["pause_phase"] = paused["phase"].clone();
+    let best = run_dir(&restored).join("best");
+    let evaluation = common::json(&["evaluate", "--checkpoint", best.to_str().unwrap()]);
+    let prediction_path = root.join("predictions.csv");
+    let prediction = common::json(&[
+        "predict",
+        "--checkpoint",
+        best.to_str().unwrap(),
+        "--output",
+        prediction_path.to_str().unwrap(),
+    ]);
+    assert_eq!(evaluation["metrics"], prediction["metrics"]);
+    let expected_rows = data.index.counts[2] * config.window.horizon * 3;
+    assert_eq!(prediction["prediction_rows"], expected_rows);
+    assert_eq!(
+        csv::Reader::from_path(&prediction_path)?.records().count(),
+        expected_rows
+    );
+    let future_path = root.join("future.csv");
+    let future = common::json(&[
+        "predict",
+        "--checkpoint",
+        best.to_str().unwrap(),
+        "--future",
+        "--input",
+        config.data.path.to_str().unwrap(),
+        "--output",
+        future_path.to_str().unwrap(),
+    ]);
+    assert_eq!(future["rows"], 45);
+    let mut reader = csv::Reader::from_path(&future_path)?;
+    let mut count = 0;
+    for row in reader.records() {
+        let row = row?;
+        assert_eq!(&row[6], "");
+        assert_eq!(&row[8], "false");
+        assert!(row[7].parse::<f64>()?.is_finite());
+        count += 1;
+    }
+    assert_eq!(count, 45);
+    let report = json!({
+        "format_version": 1, "model": "waveform", "fresh_cli_processes": true,
+        "dtype": "f32", "seed": 2021, "lookback": 9, "horizon": 15,
+        "channels": 3, "batch_size": 3, "tail_batch_size": 1,
+        "window_counts": data.index.counts, "continuous": continuous,
+        "paused": paused, "resumed": restored, "comparison": comparison,
+        "validation_freeze": freeze, "evaluation": evaluation,
+        "prediction": prediction, "future": future,
+    });
+    let report_path = root.join("receipt.json");
+    fs::write(&report_path, serde_json::to_vec_pretty(&report)?)?;
+    eprintln!("WaveForM resume process report: {}", report_path.display());
+    Ok(())
+}
+
+#[cfg(feature = "cuda")]
+fn waveform_validation_freeze(
+    path: &Path,
+    device: &Device,
+) -> Result<Value, Box<dyn std::error::Error>> {
+    let loaded = checkpoint::load(path, device)?;
+    let data = Dataset::load(
+        &loaded.config.data,
+        &loaded.config.window,
+        Some(loaded.scaler.clone()),
+    )?;
+    let session = checkpoint::load_session(
+        path,
+        &loaded.config,
+        &data,
+        device,
+        &loaded.manifest.provenance,
+    )?;
+    let before = session.snapshot()?;
+    let frozen = session.model.freeze_for_eval()?;
+    let mut access = session.state.access.clone();
+    let validation = ferrots_train::trainer::validation_loss(
+        &frozen,
+        &data,
+        &loaded.config,
+        device,
+        &mut access,
+    )?;
+    assert!(validation.is_finite());
+    let after = session.snapshot()?;
+    for (a, b) in [
+        (&before.weights, &after.weights),
+        (&before.buffers, &after.buffers),
+    ] {
+        assert_eq!(a.keys().collect::<Vec<_>>(), b.keys().collect::<Vec<_>>());
+        for (name, value) in a {
+            tensor_error(value, &b[name], 0.)?;
+        }
+    }
+    assert_eq!(before.optimizer.kind, after.optimizer.kind);
+    assert_eq!(before.optimizer.groups, after.optimizer.groups);
+    assert_eq!(
+        before.optimizer.state.keys().collect::<Vec<_>>(),
+        after.optimizer.state.keys().collect::<Vec<_>>()
+    );
+    for (name, value) in &before.optimizer.state {
+        let actual = &after.optimizer.state[name];
+        assert_eq!(value.step, actual.step);
+        tensor_error(&value.exp_avg, &actual.exp_avg, 0.)?;
+        tensor_error(&value.exp_avg_sq, &actual.exp_avg_sq, 0.)?;
+    }
+    assert_eq!(
+        serde_json::to_value(&before.trainer)?,
+        serde_json::to_value(&after.trainer)?
+    );
+    assert_eq!(
+        serde_json::to_value(&before.scheduler)?,
+        serde_json::to_value(&after.scheduler)?
+    );
+    assert_eq!(
+        serde_json::to_value(&before.rng)?,
+        serde_json::to_value(&after.rng)?
+    );
+    assert_eq!(access.windows[2], 0);
+    assert_eq!(access.windows[1], data.index.counts[1]);
+    Ok(
+        json!({"exact_named_state_unchanged": true, "weights": before.weights.len(), "buffers": before.buffers.len(), "optimizer_states": before.optimizer.state.len(), "validation_loss": validation, "validation_windows": access.windows[1], "test_windows": access.windows[2]}),
+    )
+}
+
 fn recovery_cases(informer: bool) -> R {
     let devices = if cfg!(feature = "cuda") {
         vec!["cuda:0"]

@@ -12,4 +12,6 @@ pub mod model;
 mod random;
 pub mod registry;
 pub mod train_ops;
+pub mod waveform;
+pub mod waveform_haar;
 pub use random::{Dropout, Mode, RngStream, dropout};

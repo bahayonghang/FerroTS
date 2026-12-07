@@ -22,6 +22,8 @@ Default features are CPU-only. CUDA follows cli → train → nn → Candle and 
 
 Production parameters and optimizer moments are F32. Low-level nn operations permit CPU F64 for numerical tests. A U8 mask marks nonzero entries as valid and broadcasts to the input. A fully masked row is an error. LayerNorm reduces the final dimension and uses population variance, finite positive epsilon, and explicit gamma/beta. Attention shapes are Q=[B,H,Lq,D], K=[B,H,Lk,D], V=[B,H,Lk,Dv].
 
+WaveForM uses differentiable tap collection and matrix multiplication for causal dilated Conv1D. In Candle 0.11.0 the CUDA Conv1D weight gradient passes a transposed, noncontiguous kernel to the backend. That backend can calculate with the original buffer as if it were contiguous. A correct forward does not verify the weight gradient. Keep the true-MSE CUDA gradient comparison when changing the implementation.
+
 Dropout train mode uses a host-generated mask and inverted scaling. Eval returns the original graph-preserving tensor. RngStream contains seed, run_step, layer_id. Its ChaCha8 32-byte key is three little-endian u64 values followed by b"FerroTS0". All three inputs must be restored or derived consistently. Frozen evaluation is separate from the dropout mode.
 
 InferenceOnly::evaluation() is an explicit caller declaration. Both fused wrappers also reject all tensors with track_op()==true, including gamma/beta and graph-derived values. A public constructor alone cannot enforce a caller-module boundary in Rust.

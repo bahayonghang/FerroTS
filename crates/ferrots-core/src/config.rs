@@ -252,6 +252,21 @@ fn default_label_len() -> usize {
 fn default_dropout() -> f64 {
     0.1
 }
+fn default_waveform_depth() -> usize {
+    3
+}
+fn default_waveform_node_dim() -> usize {
+    40
+}
+fn default_waveform_width() -> usize {
+    32
+}
+fn default_waveform_top_k() -> usize {
+    6
+}
+fn default_waveform_dropout() -> f64 {
+    0.30
+}
 fn default_true() -> bool {
     true
 }
@@ -320,6 +335,20 @@ pub enum ModelSpec {
         #[serde(default)]
         activation: Activation,
     },
+    Waveform {
+        #[serde(default = "default_waveform_depth")]
+        levels: usize,
+        #[serde(default = "default_waveform_node_dim")]
+        node_dim: usize,
+        #[serde(default = "default_waveform_width")]
+        width: usize,
+        #[serde(default = "default_waveform_top_k")]
+        top_k: usize,
+        #[serde(default = "default_waveform_depth")]
+        layers: usize,
+        #[serde(default = "default_waveform_dropout")]
+        dropout: f64,
+    },
 }
 impl Default for ModelSpec {
     fn default() -> Self {
@@ -338,6 +367,7 @@ impl ModelSpec {
             Self::Dlinear { .. } => "dlinear",
             Self::Itransformer { .. } => "itransformer",
             Self::Informer { .. } => "informer",
+            Self::Waveform { .. } => "waveform",
         }
     }
     pub fn trainable(&self) -> bool {
@@ -347,6 +377,7 @@ impl ModelSpec {
                 | Self::Dlinear { .. }
                 | Self::Itransformer { .. }
                 | Self::Informer { .. }
+                | Self::Waveform { .. }
         )
     }
 }
@@ -671,6 +702,45 @@ impl Config {
                 require(
                     d.future_known_columns.is_empty(),
                     "Informer does not support future-known numeric inputs",
+                )?;
+            }
+            ModelSpec::Waveform {
+                levels,
+                node_dim,
+                width,
+                top_k,
+                layers,
+                dropout,
+            } => {
+                require(
+                    levels > 0 && levels < usize::BITS as usize && node_dim > 0,
+                    "WaveForM requires positive node_dim and 1 <= levels < usize::BITS",
+                )?;
+                require(
+                    width > 0 && width.is_multiple_of(4),
+                    "WaveForM width must be a positive multiple of four",
+                )?;
+                // The largest temporal kernel has six dilation intervals.
+                require(
+                    layers > 0 && layers <= usize::BITS as usize - 3,
+                    "WaveForM layers must allow positive, representable convolution dilations",
+                )?;
+                require(
+                    top_k > 0 && top_k <= d.input_columns.len(),
+                    "WaveForM top_k must be in 1..=input channel count",
+                )?;
+                require(
+                    dropout.is_finite() && (0.0..1.0).contains(&dropout),
+                    "WaveForM dropout must be finite and in [0, 1)",
+                )?;
+                require(self.window.gap == 0, "WaveForM requires gap=0")?;
+                require(
+                    d.future_known_columns.is_empty(),
+                    "WaveForM does not support future-known numeric inputs",
+                )?;
+                require(
+                    d.target_columns == d.input_columns,
+                    "WaveForM targets must equal the input columns in order",
                 )?;
             }
             _ => {}
