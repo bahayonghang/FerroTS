@@ -25,4 +25,4 @@
 
 使用 `docs/environment.md` 的 Linux CUDA 命令与固定 Rust/CUDA 环境。各代码增量运行相关 CUDA 行为测试与 workspace fmt、CUDA Clippy/测试；训练和模型行为检查默认 CUDA。约三 CPU epoch 仅限 CUDA 失败后必要诊断，保留原错误且不替代验收。冻结新 suite 后，工具或运行时变化必须另建身份，不覆盖已接受证据。
 
-P3 的 20261014 旧冻结套件已完成官方48和Rust48，D4 为30/32，ETTh2/H96 的MSE、MAE失败；水泥0/9。旧结果不验收当前 Philox、torch.randint 与 checkpoint 源码。当前P3仍在步骤7；逐步对照、CUDA断点恢复及32步局部复验已完成，ETTh2/H96 seed2023 当前源码的官方/Rust单案例完整训练仍有明显指标差，没有新D4。对三份保留权重的相同采样重放显示，完整运行官方epoch2的验证MSE稳定优于独立epoch1控制，测试MSE却高约0.241；完整运行epoch1权重未保留，故不能严格归因全程选点，生产规则不变。ETTh1/H720完整训练守护仍暂缓。新套件预算约146.64–198.89 GPU小时训练量且不含验证等开销，单案例虽已补测部分开销与磁盘写入，矩阵预算尚未签准；超过旧授权，须先审查并取得新批准。WaveForM、P4仍未启动。P2剩余CPU/设备条款保持未完成。
+P3 当前 Linux CUDA 冻结套件 `20261201-current-source-linux-cuda-attempt-003` 已完成 105 次正式运行，ETT D4 为 32/32，水泥为 9/9。18,574,560 行独立复算、最终质量门和独立终审均通过。Informer 的冻结 CLI 仍显示 `preview`，P3 提交状态以[子任务实施记录](../09-28-p3-informer/implement.md)为准。20261014 旧套件仍为 D4 30/32、水泥 0/9，证据单独保留。WaveForM、P4 仍未启动，P2 剩余 CPU 和设备条款保持开放。

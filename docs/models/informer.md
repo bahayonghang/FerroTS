@@ -1,6 +1,6 @@
 # Informer model card
 
-Status: **preview**. The implementation and CUDA development checks are available; the 105-run formal ETT/cement matrix, D4 comparison and private prediction recomputation have not been completed.
+The frozen Linux CUDA suite passed all 105 formal runs on December 6, 2026. The CLI and registry expose `preview` for the verified runtime identity.
 
 ## Source and configuration
 
@@ -20,7 +20,7 @@ The static dispatcher exposes Informer through the existing trainer, resume, eva
 
 Informer requires v2 checkpoints; the v1 stateless inference bundle cannot store its buffers. Existing baseline/iTransformer empty-buffer bundles retain their behavior.
 
-Sparse sampling is derived from model seed, training-forward identity, layer/site and a train/eval domain. Validation uses persisted validation batch counts; evaluation binds split and batch; future prediction records its identity. Validation does not advance the training stream. Checkpoints retain the existing batch-order RNG and cursor. These streams are deterministic for FerroTS but are not claimed to reproduce all upstream RNG draws bitwise. Kaiming-normal initialization uses a local Box–Muller stream, not the exact torch normal generator; fixed-weight numerical fixtures and the eventual three-seed D4 gate are separate checks.
+Training draws ProbSparse indices from the matching CPU `torch.randint` stream position and saves the CUDA Philox offset used for dropout. Validation uses persisted validation batch counts, evaluation binds split and batch, and future prediction records its sampling identity. Validation leaves the training stream intact. Informer RNG v2 also retains the batch-order state and cursor. Token convolution initialization follows the pinned PyTorch uniform draw count and blockwise Box–Muller path. The formal three-seed D4 result measures agreement in aggregate test metrics.
 
 ## CUDA evidence and limits
 
@@ -30,7 +30,9 @@ PrefixSum uses a linear-storage CUDA scan and its suffix-sum VJP. At n=1,000,000
 
 Complexity checks record encoder and decoder self/cross score/mask shapes at L96/192/384/768/1536. Scores have u×Lk rather than full Lq×Lk shape. Q/K/V remain on CUDA; only random discrete sample indices are generated on the host. Equal importance scores use the pinned Candle bitonic sort's deterministic index ordering; no match to PyTorch's tie selection is claimed.
 
-The development evidence is indexed by .trellis/tasks/09-28-p3-informer/research/implementation-evidence.md. Full CPU training was not scheduled. CUDA diagnostic runs are not formal matrix entries. No official reproduction or superiority over private baselines is claimed at preview status.
+The runtime source SHA256 is `8a39414aa10f879daa0dd692590a26fd17460b6f362c170965a465ae04a06a47`. ETT passed all 32 D4 comparisons across 48 official and 48 Rust runs. Cement passed all 9 coverage checks and records 108 original-unit comparisons. The independent H60 seed 2021 calculation covered 18,574,560 prediction rows, and all six discrepancies from evaluation were at most `1.08e-12`. Informer's tested cement means were higher than the historical iTransformer means in all 108 comparison cells. The suite covers Linux CUDA on two RTX 4090 GPUs. Full CPU training was out of scope.
+
+The formal tables are in [ETT comparison](../results/p3-informer-ett.md), [cement comparison](../results/p3-informer-cement.md), and [CUDA performance](../results/p3-informer-performance.md). The acceptance and recovery records are indexed by the [P3 implementation evidence](../../.trellis/tasks/09-28-p3-informer/research/implementation-evidence.md).
 
 ## Upstream license
 

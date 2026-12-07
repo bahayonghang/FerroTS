@@ -33,10 +33,10 @@
 - [x] P3-AC4：CUDA 独立进程连续2N步与N步→保存→恢复→N步，在dropout、稀疏采样、BatchNorm开启时，权重、Adam矩、浮点buffer和预测在atol=1e-6、rtol=0内；整数buffer、计数、随机状态精确一致。
 - [x] P3-AC5：freeze/evaluate不改变训练权重、BatchNorm buffer或训练随机状态；缺失/额外/错shape buffer检查点整体拒绝。历史空buffer模型的现有检查点测试保持通过，不新增迁移层。
 - [x] P3-AC6：decoder未来数值全零；保持ModelInput不变而更换监督标签，固定采样身份预测不变。训练、评价、CLI预测均输出[B,H,C]，B=1和尾批可用。
-- [ ] P3-AC7：官方48与Rust48的ETT完整覆盖、正常退出和身份检查通过，32项MSE/MAE均满足父任务D4；ddof=0，不放宽门槛。
-- [ ] P3-AC8：水泥9/9完成，18变量×3H×MAE/RMSE共108格均值/总体标准差，与P1/P2并列；H60/seed2021三变量18,574,560行预测独立复算6项误差均<1e-6。
-- [ ] P3-AC9：105条性能记录、运行来源和正常退出可核验；模型卡、CLI、registry、配置和检查点身份一致。
-- [ ] P3-AC10：正式门未全通过时保持preview；最终fmt、CUDA Clippy、CUDA workspace测试、参考工具测试、私有数据检查与独立评审通过，无隐瞒失败/忽略项。
+- [x] P3-AC7：官方48与Rust48的ETT完整覆盖、正常退出和身份检查通过，32项MSE/MAE均满足父任务D4；ddof=0，不放宽门槛。
+- [x] P3-AC8：水泥9/9完成，18变量×3H×MAE/RMSE共108格均值/总体标准差，与P1/P2并列；H60/seed2021三变量18,574,560行预测独立复算6项误差均<1e-6。
+- [x] P3-AC9：105条性能记录、运行来源和正常退出可核验；模型卡、CLI、registry、配置和检查点身份一致。
+- [x] P3-AC10：正式门未全通过时保持preview；最终fmt、CUDA Clippy、CUDA workspace测试、参考工具测试、私有数据检查与独立评审通过，无隐瞒失败/忽略项。
 
 ## Out of Scope
 

@@ -40,7 +40,13 @@
     "formal_total": 105,
     "budget": "runs/p3-development/20261018-budget-recheck/budget.json",
     "evidence": ".trellis/tasks/09-28-p3-informer/research/implementation-evidence.md",
-    "next_step": "P3 remains in_progress/preview, AC7-AC10 open. New two-process official ETTh2/H96 seed2023 first-update backward probe used its full allowance: equal initial/data/four random-key/four M_top/12 dropout/observed upstream cotangents; only two tokenConv weight gradients differ before Adam/update. This bounds new-process first observed difference to tokenConv backward-weight or accumulation, not a named kernel or the old full run batch100/D4 cause. Preserve the original controller path failure and both attempts; current controller timeout/disk branch does not terminate the nested CUDA child and must be reviewed before reuse under new approval. Old full-run epoch1 weights remain absent. Current-source cross-seed ETTh2, full ETTh1/H720, GPU1/H720, cement/export and matrix disk upper bound remain unmeasured. No new formal-suite budget approval readiness, freeze or launch; parent stays in_progress.",
+    "next_step": "Confirm the Trellis Phase 3.4 local commit plan. The formal CUDA matrix, AC7-AC10 and independent final review passed. Step 9 remains open for delivery. The frozen CLI and registry report Informer preview.",
+    "formal_cuda_budget_review": ".trellis/tasks/09-28-p3-informer/research/formal-cuda-budget.md",
+    "cement_h60_export_probe": "runs/p3-development/20261201-cement-h60-export-probe-attempt-002/summary.json",
+    "etth1_h720_gpu1_probe": "runs/p3-development/20261201-etth1-h720-gpu1-32steps/summary.json",
+    "etth1_h720_cross_seed": "runs/p3-development/20261201-etth1-h720-cross-seed/summary.json",
+    "etth2_h96_cross_seed": "runs/p3-development/20261130-etth2-h96-cross-seed/summary.json",
+    "tokenconv_replay": "runs/p3-development/20261130-tokenconv-replay/summary.json",
     "rerun_executor_status": "failed",
     "rerun_executor_ended_utc": "2026-10-14T19:30:29.163639+00:00",
     "rerun_entries": 96,
@@ -73,6 +79,133 @@
     "same_run_replay_val": "runs/p3-development/20261018-same-run-checkpoints/attempt-002/replay/report-val.json",
     "same_run_replay_test": "runs/p3-development/20261018-same-run-checkpoints/attempt-002/replay/report-test.json",
     "official_to_official_trajectory": "runs/p3-development/20261019-official-trajectory/comparison.json",
-    "official_backward_probe": "runs/p3-development/20261019-official-backward/comparison.json"
+    "official_backward_probe": "runs/p3-development/20261019-official-backward/comparison.json",
+    "current_ett_approval": "runs/p3-development/20261201-formal-ett-launch-attempt-003/approval.json",
+    "current_ett_suite": "runs/p3-acceptance/20261201-current-source-linux-cuda-attempt-003",
+    "current_ett_suite_sha256": "6393878dba08074883fa5f56765ac48f3fab8b882370fa15361aa1c003d0aa08",
+    "current_ett_launcher": "runs/p3-development/20261201-formal-ett-launch-attempt-003/supervisor-start.txt",
+    "current_ett_resource_ledger": "runs/p3-acceptance/20261201-current-source-linux-cuda-attempt-003/budget.json",
+    "current_ett_first_attempt": {
+      "suite": "runs/p3-acceptance/20261201-current-source-linux-cuda",
+      "approval": "runs/p3-development/20261201-formal-ett-launch/approval.json",
+      "suite_sha256": "46a7e64ae3473631f021686c7956e65f3d648e40e7ae2ab817b61d67fd81ef5d",
+      "result": "stopped at Python fixture; no formal ETT cell",
+      "cost_debit": "runs/p3-development/20261201-formal-ett-launch-attempt-002/attempt-001-debit.json"
+    },
+    "current_ett_second_attempt": {
+      "suite": "runs/p3-acceptance/20261201-current-source-linux-cuda-attempt-002",
+      "approval": "runs/p3-development/20261201-formal-ett-launch-attempt-002/approval.json",
+      "suite_sha256": "45db3d41ef8c0eba1b4897cbf5c62a1b0ba72ae9dad0fbca7ba421ee4da09a9b",
+      "result": "stopped on cross-GPU official worker, 5 formal entries verified",
+      "verified_entries": "runs/p3-development/20261201-formal-ett-launch-attempt-003/attempt-002-verified-entries.json"
+    },
+    "current_ett_prior_attempts_debit": "runs/p3-development/20261201-formal-ett-launch-attempt-003/prior-attempts-debit.json",
+    "cement_conditional_approval": "runs/p3-development/20261201-formal-ett-launch-attempt-003/cement-conditional-approval.json",
+    "cement_phase_controller": "tools/validation/p3_cement_acceptance.py",
+    "cement_phase_budget_controller": "tools/validation/p3_cement_budget.py",
+    "cement_stage_validation": "runs/p3-development/20261201-formal-ett-launch-attempt-003/cement-stage-preflight",
+    "current_ett_provisional_review": {
+      "path": "runs/p3-development/20261201-formal-ett-launch-attempt-003/20261202-live-ett-review/live-ett-review.json",
+      "sha256": "aff1a968b4caa6daf728ee29fe2940a55030de3290f2f1682638467666908a3d",
+      "verified_entries": 78,
+      "total_entries": 96,
+      "complete_cohorts": 12,
+      "provisional_d4_rows_passed": 24,
+      "provisional_d4_rows": 24,
+      "observed_at": "2026-12-02T01:54:53.384118+00:00"
+    },
+    "current_ett_terminal_precheck": {
+      "interim_report": "runs/p3-development/20261201-formal-ett-launch-attempt-003/20261202-ett-terminal-precheck/interim.json",
+      "interim_sha256": "6ebbce3f6c9477c4f02c4beaeefef93ca94fa9625fde9a1f4f5f449c2bf854ae",
+      "verified_entries": 80,
+      "provisional_d4_rows_passed": 26,
+      "watcher_start": "runs/p3-development/20261201-formal-ett-launch-attempt-003/20261202-ett-terminal-precheck/watch-start.txt",
+      "expected_terminal_report": "runs/p3-development/20261201-formal-ett-launch-attempt-003/20261202-ett-terminal-precheck/terminal-precheck.json"
+    },
+    "current_ett_independent_review": {
+      "ett_runs": 96,
+      "d4_passed": 32,
+      "official_array_metric_pairs_recomputed": 48,
+      "receipt": "runs/p3-development/20261201-formal-ett-launch-attempt-003/20261203-cement-release/independent-ett-review.json",
+      "receipt_sha256": "e29026b9f3601e3b4ac3cd86b4934149d1b09835701e5413327d1f8711e41ebb"
+    },
+    "current_cement_stage": {
+      "status_at_launch": "running",
+      "path": "runs/p3-acceptance/20261201-current-source-linux-cuda-attempt-003-cement-stage",
+      "release_sha256": "7a5002ef0a24c7c3d978b6fa95b9934d8bb8c2f0e24b37878d6ea60952e905d0",
+      "live_launch_proof": "runs/p3-development/20261201-formal-ett-launch-attempt-003/20261203-cement-release/live-cement-start.json",
+      "live_launch_proof_sha256": "83240c5526118b123fd3b673854170092660b1a9f5d08203cd2efe0c300a25d1"
+    },
+    "current_cement_checkpoint_continuation": {
+      "status_at_resume": "running",
+      "launcher": "tools/validation/p3_cement_continue.sh",
+      "h15_start_optimizer_steps": {"2021": 37480, "2022": 9370},
+      "stop_and_checkpoint_proof": "runs/p3-development/20261201-formal-ett-launch-attempt-003/20261204-cement-checkpoint-continuation/stopped-and-checkpoints.json",
+      "stop_and_checkpoint_proof_sha256": "5c70b5dac0eac93ecc9c74591c7d9a2e10295b834ec63443e8eeff70f5d29878",
+      "live_resume_proof": "runs/p3-development/20261201-formal-ett-launch-attempt-003/20261204-cement-checkpoint-continuation/live-resume-proof.json",
+      "live_resume_proof_sha256": "62e4244d64ee5e3267a994de58a5bae1a26b090297136635ebd242d2f884c520"
+    },
+    "current_cement_second_continuation": {
+      "status_at_resume": "running",
+      "accepted_cement_at_resume": 1,
+      "h15_s2022_start_optimizer_step": 18740,
+      "live_resume_proof": "runs/p3-development/20261201-formal-ett-launch-attempt-003/20261204-cement-continuation-02/live-continue-proof.json",
+      "live_resume_proof_sha256": "afb9acf141cff06e3f2abbdcee3edabe24b2ebf65e17fa2b7415a2cdda8e36dd"
+    },
+    "current_cement_third_continuation": {
+      "status_at_resume": "running",
+      "accepted_cement_at_resume": 1,
+      "h15_s2022_start_optimizer_step": 18740,
+      "live_resume_proof": "runs/p3-development/20261201-formal-ett-launch-attempt-003/20261205-cement-continuation-03/live-continue-proof.json",
+      "live_resume_proof_sha256": "177676616c6506a24a607b1a0a9dfb5489891f9759f3e5a1c5b40e222685abab"
+    },
+    "current_cement_watch": {
+      "status_at_start": "running",
+      "accepted_cement_at_start": 6,
+      "h60_s2021_start_optimizer_step": 27987,
+      "watcher": "tools/validation/p3_cement_watch.py",
+      "live_status": "runs/p3-development/20261201-formal-ett-launch-attempt-003/20261206-cement-gpu-watch/supervision/status.json",
+      "live_resume_proof": "runs/p3-development/20261201-formal-ett-launch-attempt-003/20261206-cement-gpu-watch/live-watch-proof.json",
+      "live_resume_proof_sha256": "9e2b0c8d65149cb0ef8870446ae939e7a927642258e1ab0a262a019a0e60298e"
+    },
+    "current_cement_watch_restart": {
+      "status_at_check": "waiting_gpu_idle",
+      "accepted_cement": 8,
+      "remaining_cell": "rust-cement-h60-s2022",
+      "remaining_cell_optimizer_step": 27987,
+      "live_status": "runs/p3-development/20261201-formal-ett-launch-attempt-003/20261206-cement-gpu-watch-02/supervision/status.json",
+      "waiting_proof": "runs/p3-development/20261201-formal-ett-launch-attempt-003/20261206-cement-gpu-watch-02/waiting-proof.json",
+      "waiting_proof_sha256": "7251c8e2c448c475c58a1c518a8d39c1d82304617b8a3da1e76314084e99a4ff"
+    },
+    "current_formal_final": {
+      "status": "independent_review_passed_pending_local_commit",
+      "ett_runs": 96,
+      "d4_passed": 32,
+      "cement_runs": 9,
+      "cement_metrics": 108,
+      "performance_rows": 105,
+      "recompute_rows": 18574560,
+      "review": "runs/p3-development/20261201-formal-ett-launch-attempt-003/20261207-final-review/independent-final-review.json",
+      "review_sha256": "a6f526dd05847a5182647f15e3bb4024cf0f8d4ea773341abb52d22c0e737dac"
+    },
+    "current_ett_checkpoint_continuation": {
+      "launcher": "tools/validation/p3_ett_continue.sh",
+      "reused_entries_at_start": 82,
+      "rust_ettm2_h192_start_optimizer_steps": {"2021": 3216, "2023": 1072},
+      "initial_failure_evidence": "runs/p3-development/20261201-formal-ett-launch-attempt-003/20261202-checkpoint-continuation/environment-failure.json",
+      "live_resume_proof": "runs/p3-development/20261201-formal-ett-launch-attempt-003/20261202-capacity-rebound/live-resume-proof.json",
+      "live_resume_proof_sha256": "e04cebaa4fcac688070fbae7bb12787257a6618ed8e88dad5181186dd93aa68b",
+      "supervisor": "runs/p3-development/20261201-formal-ett-launch-attempt-003/20261202-capacity-rebound/supervisor-start.txt",
+      "terminal_precheck": "runs/p3-development/20261201-formal-ett-launch-attempt-003/20261202-capacity-rebound/terminal-precheck.json"
+    },
+    "current_ett_recovery": {
+      "accepted_before_restart": 82,
+      "missing": 14,
+      "pre_recovery_evidence": "runs/p3-development/20261201-formal-ett-launch-attempt-003/20261202-ett-sigterm-recovery/settled-stop.json",
+      "pre_recovery_sha256": "edbf56c8ddbdcf57e6eaa63b3a8109b37f5587b140398bd020d759ac491bd749",
+      "supervisor": "runs/p3-development/20261201-formal-ett-launch-attempt-003/20261202-ett-sigterm-recovery/supervisor-start.txt",
+      "log": "runs/p3-development/20261201-formal-ett-launch-attempt-003/20261202-ett-sigterm-recovery/supervisor.log",
+      "terminal_precheck": "runs/p3-development/20261201-formal-ett-launch-attempt-003/20261202-ett-sigterm-recovery/terminal-precheck.json"
+    }
   }
 }

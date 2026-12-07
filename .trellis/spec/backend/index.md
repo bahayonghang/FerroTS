@@ -18,7 +18,7 @@ This directory holds coding guidelines and domain contracts for the FerroTS Rust
 | [Data Pipeline](./data-pipeline.md) | P1 CSV, preprocessing, scaler, cache, windows and input contracts | Implemented |
 | [Training Loop](./training-loop.md) | P1 baseline RNG, masked training, inference bundles and acceptance | Implemented |
 | [iTransformer and Resume](./itransformer-training.md) | P2 model mapping, training state, v2 resume and acceptance contracts | Linux CUDA matrix passed on two RTX 4090s; full CPU control and RTX 5090 Laptop matrix remain open |
-| [Informer and Buffers](./informer-training.md) | P3 sparse operators, persistent model buffers and evaluation sampling | Preview; CUDA development checks passed, formal matrix pending |
+| [Informer and Buffers](./informer-training.md) | P3 sparse operators, persistent model buffers and evaluation sampling | Registry preview with the Linux CUDA formal matrix complete |
 | [Directory Structure](./directory-structure.md) | Rust workspace crates, tooling layout and dependency boundaries | Implemented |
 | [Storage & Persistence (No SQL DB)](./database-guidelines.md) | File-based cache, immutable checkpoints, atomic writes and private-data isolation | Implemented |
 | [Error Handling](./error-handling.md) | Crate error enums, validation guards and CLI failure reporting | Implemented |

@@ -30,6 +30,6 @@
   ],
   "parent": null,
   "relatedFiles": [],
-  "notes": "P0, datasets protocol and P1 archived. P2 Linux CUDA matrix complete; remaining CPU/device clauses open. P3 Informer is in_progress: old 20261014 suite official48 + Rust48, D4 30/32, ETTh2/H96 MSE and MAE failed, cement 0/9; current Philox/randint/checkpoint source is a separate identity and has no formal acceptance; its ETTh2/H96 seed2023 paired diagnostic still has a substantial official/Rust metric gap. Same-evaluator retained-checkpoint replay finds official epoch2 consistently better on validation MSE than epoch1 but much worse on test MSE; there is no demonstrated early-stop bug. The ETTh1/H720 full guard and new suite remain deferred. WaveForM and P4 remain planning and unstarted. P5 deferred until first release. Main contains merge 5b937b0; dev owns subsequent work.",
+  "notes": "P0, datasets protocol and P1 archived. P2 Linux CUDA matrix complete; remaining CPU/device clauses open. P3 Informer remains in_progress pending local delivery. The current Linux CUDA suite completed ETT 96/96 and D4 32/32, cement 9/9, the 18,574,560-row independent recomputation, the final quality gate and independent final review. The frozen CLI reports preview. The older 20261014 suite remains separate evidence with D4 30/32 and cement 0/9. WaveForM and P4 remain planning and unstarted. P5 deferred until first release. Main contains merge 5b937b0; dev owns subsequent work.",
   "meta": {}
 }
