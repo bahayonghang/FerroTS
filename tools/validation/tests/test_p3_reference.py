@@ -54,7 +54,8 @@ class InformerReferenceTests(unittest.TestCase):
                     run_informer.prepare(arguments)
 
     def test_external_output_is_rejected_before_a_process_or_directory_is_created(self):
-        with tempfile.TemporaryDirectory() as folder:
+        # Formal acceptance sets TMPDIR inside runs/, so choose an external fixture explicitly.
+        with tempfile.TemporaryDirectory(dir=ROOT) as folder:
             root = Path(folder)
             (root / "sample.csv").write_text("date,x\n2024-01-01,1\n")
             destination = root / "must_not_exist"

@@ -1,8 +1,10 @@
-"""Freeze and execute the approved Informer CUDA matrix with immutable attempts."""
+"""Freeze and execute the approved Informer ETT stage with immutable attempts."""
 from __future__ import annotations
 
 import argparse
 import concurrent.futures
+from contextlib import closing, nullcontext
+import csv
 import datetime as dt
 import fcntl
 import json
@@ -12,6 +14,7 @@ import platform
 import queue
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -19,23 +22,56 @@ import time
 import tomllib
 from pathlib import Path
 
+from gpu_observer import DeviceMemoryObserver
 from p1_acceptance import (ROOT, PRIVATE, PRIVATE_SHA, TSLIB_SHA, CEMENT_COUNTS,
     artifacts, bundle_at, read_json, require, sha256, source_snapshot, verify_artifacts, write_json)
-from p2_acceptance import execute, validate_epochs, verify_receipt
+from p2_acceptance import validate_epochs, verify_receipt
 from p2_quality import require_environment
+from p3_budget import Budget
 from p3_smoke import ETT, HORIZONS, SEEDS, official_arguments
 
 UPSTREAM = ROOT / "tools/reference/.cache/Time-Series-Library"
-# 2026-10-13 required 186 GiB free for the first suite. The 2026-10-14 approval
-# keeps that suite and starts a second one. Measured free space was about 140 GiB,
-# and the finished ETT portion was 51G. Freeze now requires 100 GiB free. Each
-# later cell still stops below 5 GiB free and does not delete retained artifacts.
 RERUN_FREE_BYTES = 100 * 2**30
-RERUN_APPROVAL = dict(
-    date="2026-10-14",
-    decision="用户批准",
-    budget="second suite beside retained 20261013-linux-cuda; prior attempt measured 51G and about 11h47m for 96/105; cement unmeasured; freeze floor 100 GiB; rust parent 95ea51d",
-)
+OFFICIAL_CUDA_SCOPE = "single-physical-uuid"
+GPU1_FIRST_CELL = ("official", "ETTh1", 192, 2021)
+
+
+def ett_approval(path, suite):
+    approval = read_json(path)
+    require(approval["format_version"] == 1 and approval["phase"] == "ett"
+            and approval["suite"] == suite.relative_to(ROOT).as_posix()
+            and approval["ett_runs"] == len(matrix()) and approval["authorization"].strip(),
+            "approval does not cover this ETT suite")
+    for key in ("gpu_seconds", "disk_bytes", "disk_stop_bytes"):
+        require(type(approval[key]) is int and approval[key] > 0, f"invalid approval {key}")
+    require(approval["disk_stop_bytes"] < approval["disk_bytes"]
+            and len(approval["gpu_uuids"]) == len(set(approval["gpu_uuids"])) == 2,
+            "invalid disk reserve or GPU mapping")
+    return approval
+
+
+def gpu_inventory(approval):
+    output = subprocess.check_output(
+        ["nvidia-smi", "--query-gpu=index,uuid,pci.bus_id,name,driver_version",
+         "--format=csv,noheader"], text=True, timeout=5)
+    rows = [[value.strip() for value in row] for row in csv.reader(output.splitlines())]
+    cards = [dict(index=int(index), uuid=uuid, pci_bus_id=pci, name=name, driver=driver)
+             for index, uuid, pci, name, driver in rows if index in ("0", "1")]
+    require([card["index"] for card in cards] == [0, 1]
+            and [card["uuid"] for card in cards] == approval["gpu_uuids"],
+            "approved physical GPU identity differs")
+    require(cards[0]["pci_bus_id"] < cards[1]["pci_bus_id"]
+            and os.environ.get("CUDA_DEVICE_ORDER") == "PCI_BUS_ID"
+            and os.environ.get("CUDA_VISIBLE_DEVICES") == ",".join(approval["gpu_uuids"]),
+            "approved CUDA logical mapping differs")
+    for key, value in approval["precision_environment"].items():
+        require(os.environ.get(key) == value, f"approved environment differs: {key}")
+    return cards
+
+
+def command_env(suite):
+    return dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8",
+                TMPDIR=str(suite / "tmp"), CUDA_CACHE_PATH=str(suite / "cuda-cache"))
 
 
 def config_path(name, horizon):
@@ -60,6 +96,10 @@ def context(suite):
     require(source_snapshot()["source_sha256"] == info["source"]["source_sha256"], "runtime changed; use a new suite")
     verify_artifacts(info["inputs"])
     verify_artifacts(info["binary_files"])
+    if "approval_file_sha256" in info:
+        path = suite / "budget-approval.json"
+        require(sha256(path) == info["approval_file_sha256"]
+                and ett_approval(path, suite) == info["approval"], "frozen approval differs")
     require(subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=UPSTREAM, text=True).strip() == TSLIB_SHA, "upstream changed")
     require(not subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=all"], cwd=UPSTREAM, text=True).strip(), "upstream dirty")
     return suite, info
@@ -81,16 +121,34 @@ def checked_gate(suite, info, name):
     return value
 
 
-def freeze(suite, binary):
+def freeze(suite, binary, approval_file):
     import torch
     suite = (ROOT / suite).resolve()
     require(suite.is_relative_to(ROOT / "runs/p3-acceptance") and suite != ROOT / "runs/p3-acceptance", "invalid P3 suite path")
     require_environment()
-    require(torch.__version__ == "2.14.0+cu130" and torch.version.git_version == "08187d9e0fba026dc8217405802ab5381dc88d90", "torch pin differs")
-    require(torch.cuda.device_count() >= 2, "approved two-GPU execution requires both CUDA devices")
+    require(torch.__version__ == "2.14.0+cu130" and torch.version.git_version == "08187d9e0fba026dc8217405802ab5381dc88d90"
+            and torch.version.cuda == "13.0", "torch pin differs")
+    precision = dict(matmul_tf32=torch.backends.cuda.matmul.allow_tf32,
+        cudnn_tf32=torch.backends.cudnn.allow_tf32, cudnn_benchmark=torch.backends.cudnn.benchmark,
+        cudnn_deterministic=torch.backends.cudnn.deterministic,
+        deterministic_algorithms=torch.are_deterministic_algorithms_enabled())
+    require(precision == dict(matmul_tf32=False, cudnn_tf32=True, cudnn_benchmark=False,
+            cudnn_deterministic=False, deterministic_algorithms=False), "official precision defaults differ")
+    approval = ett_approval(approval_file, suite)
+    cards = gpu_inventory(approval)
+    active = subprocess.check_output(
+        ["nvidia-smi", "--query-compute-apps=gpu_uuid,pid", "--format=csv,noheader"],
+        text=True, timeout=5)
+    require(not any(uuid in active for uuid in approval["gpu_uuids"]),
+            "approved GPUs must be idle before freezing")
     binary = (ROOT / binary).resolve()
     source = source_snapshot()
-    require(source["source_sha256"] in subprocess.check_output([str(binary), "doctor", "--device", "cuda:0"], cwd=ROOT, text=True), "binary source differs")
+    require(source["code_sha"] == approval["repository_head"]
+            and source["source_sha256"] == approval["source_sha256"]
+            and sha256(binary) == approval["binary_sha256"], "approved runtime or CLI differs")
+    require(subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=UPSTREAM, text=True).strip() == TSLIB_SHA
+            and not subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=all"],
+                                            cwd=UPSTREAM, text=True).strip(), "pinned TSLib changed")
     manifest = tomllib.loads((ROOT / "docs/datasets/manifest.toml").read_text())
     data = {}
     for item in manifest["file"]:
@@ -110,24 +168,85 @@ def freeze(suite, binary):
               ROOT / "tools/reference/uv.lock", ROOT / "tools/reference/pyproject.toml"]
     require(shutil.disk_usage(ROOT).free > RERUN_FREE_BYTES, "approved disk allowance is unavailable")
     suite.mkdir(parents=True, exist_ok=False)
-    # Preserve a suite-owned binary so subsequent builds cannot silently replace it.
+    approval_copy = suite / "budget-approval.json"
     frozen = suite / "bin/ferrots"
-    frozen.parent.mkdir()
-    shutil.copy2(binary, frozen)
+    doctors = []
+    with closing(Budget(suite, approval, Path(os.environ["CARGO_TARGET_DIR"]),
+                        create=True, quality_root=ROOT)) as budget:
+        shutil.copyfile(approval_file, approval_copy)
+        require(ett_approval(approval_copy, suite) == approval, "approval changed during freeze")
+        for directory in ("tmp", "cuda-cache"):
+            (suite / directory).mkdir()
+        # The formal commands use this suite-owned copy through completion.
+        frozen.parent.mkdir()
+        shutil.copy2(binary, frozen)
+        require(sha256(frozen) == approval["binary_sha256"], "copied CLI identity differs")
+        for card in cards:
+            device = f"cuda:{card['index']}"
+            log = suite / f"preflight-doctor-{card['index']}.log"
+            with log.open("x", encoding="utf-8") as out:
+                result = budget.run([str(frozen), "doctor", "--device", device], gpus=(card["index"],),
+                                    label=f"freeze-doctor-{card['index']}", cwd=ROOT, env=command_env(suite),
+                                    stdout=out, stderr=subprocess.STDOUT)
+            body = log.read_text()
+            require(result.returncode == 0 and f"requested_device: {device}" in body
+                    and f"source_sha256: {source['source_sha256']}" in body and "build_features: cuda" in body,
+                    f"binary CUDA preflight differs: {device}")
+            doctors.append(log)
+        budget.check()
     info = dict(format_version=1, model="informer", upstream_sha=TSLIB_SHA, source=source,
         formal_runs=105, ddof=0, seeds=list(SEEDS), horizons=list(HORIZONS), devices=["cuda:0", "cuda:1"],
-        approval=RERUN_APPROVAL,
+        approval=approval, approval_file_sha256=sha256(approval_copy),
         inputs=artifacts(paths), data=data, binary_files=artifacts([frozen]), binary=str(frozen),
         environment=dict(os=platform.platform(), python=sys.version, torch=torch.__version__, torch_sha=torch.version.git_version,
-            cuda=torch.version.cuda, gpus=[torch.cuda.get_device_name(i) for i in range(2)]),
+            cuda=torch.version.cuda, gpus=[card["name"] for card in cards], physical_gpus=cards,
+            precision=precision, official_cuda_scope=OFFICIAL_CUDA_SCOPE),
         created_utc=dt.datetime.now(dt.timezone.utc).isoformat(), free_bytes=shutil.disk_usage(ROOT).free)
     write_json(suite / "suite.json", info)
     context(suite)
-    gate(suite, "preflight", dict(passed=True, data_fingerprints=data))
+    gate(suite, "preflight", dict(passed=True, data_fingerprints=data, artifacts=artifacts(doctors)))
     print(json.dumps(dict(suite=str(suite), source=source["source_sha256"], status="frozen", formal_entries=0)), flush=True)
 
 
-def quality(suite, info, name):
+def execute(suite, info, key, command, budget, *, gpus=(), observe=False, cuda_visible_devices=None):
+    directory = suite / "commands" / key / dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
+    directory.mkdir(parents=True, exist_ok=False)
+    stdout, stderr = directory / "stdout.log", directory / "stderr.log"
+    record = dict(key=key, command=command, exit_code=None,
+                  started_at=dt.datetime.now(dt.timezone.utc).isoformat(),
+                  source_sha256=info["source"]["source_sha256"], suite_sha256=sha256(suite / "suite.json"),
+                  directory=str(directory))
+    env = command_env(suite)
+    if cuda_visible_devices is not None:
+        require(len(gpus) == 1 and cuda_visible_devices == info["approval"]["gpu_uuids"][gpus[0]],
+                "isolated CUDA visibility differs from the reservation")
+        env["CUDA_VISIBLE_DEVICES"] = cuda_visible_devices
+        record["cuda_visible_devices"] = cuda_visible_devices
+    started = time.perf_counter()
+    print(f"START {key}", flush=True)
+    try:
+        with DeviceMemoryObserver(directory / "memory", gpus[0]) if observe else nullcontext():
+            with stdout.open("x", encoding="utf-8") as out, stderr.open("x", encoding="utf-8") as err:
+                result = budget.run(command, gpus=gpus, label=key, cwd=ROOT, env=env,
+                                    stdout=out, stderr=err)
+        record.update(exit_code=result.returncode, budget=result.budget_run)
+    except BaseException as error:
+        record["error"] = f"{type(error).__name__}: {error}"
+        raise
+    finally:
+        record.update(ended_at=dt.datetime.now(dt.timezone.utc).isoformat(), elapsed_s=time.perf_counter()-started,
+                      files=artifacts([p for p in directory.rglob("*") if p.is_file()]))
+        write_json(directory / "receipt.json", record)
+        print(f"END {key} exit={record['exit_code']} seconds={record['elapsed_s']:.3f}", flush=True)
+    require(record["exit_code"] == 0, f"command failed; original evidence retained in {directory}")
+    if observe:
+        memory = read_json(directory / "memory/device-memory.json")
+        require(memory["samples"] > 0 and memory["peak_used_mib"] is not None and not memory["errors"],
+                "device memory observation failed")
+    return record, stdout.read_text(encoding="utf-8")
+
+
+def quality(suite, info, name, budget):
     if (suite / (name + ".json")).exists():
         return checked_gate(suite, info, name)
     cargo = require_environment()
@@ -142,7 +261,8 @@ def quality(suite, info, name):
         ("privacy", ["bash", "tools/check_private_data.sh"]), ("diff", ["git", "diff", "--check"])]
     counts = {}
     for key, command in commands:
-        receipt, output = execute(suite, info, name + "-" + key, command)
+        gpus = {"workspace": (0, 1), "doctor": (0,)}.get(key, ())
+        receipt, output = execute(suite, info, name + "-" + key, command, budget, gpus=gpus)
         receipts.append(receipt)
         if key == "workspace":
             results = re.findall(r"test result: ok\. (\d+) passed; (\d+) failed; (\d+) ignored", output)
@@ -154,15 +274,19 @@ def quality(suite, info, name):
             match = re.search(r"Ran (\d+) tests", text)
             require(match and re.search(r"^OK$", text, re.M) and "skipped=" not in text, "Python test count/result missing")
             counts["python"] = int(match[1])
-    invalid = subprocess.run([info["binary"], "doctor", "--device", "cuda:9"], cwd=ROOT, capture_output=True, text=True)
-    text = invalid.stdout + invalid.stderr
+    invalid_command = [info["binary"], "doctor", "--device", "cuda:9"]
+    invalid_log = suite / (name + "-invalid-device.log")
+    with invalid_log.open("x", encoding="utf-8") as out:
+        invalid = budget.run(invalid_command, label=name + "-invalid-device", cwd=ROOT,
+                             env=command_env(suite), stdout=out, stderr=subprocess.STDOUT)
+    text = invalid_log.read_text()
     require(invalid.returncode != 0 and "requested_device: cuda:9" in text and "device initialization" in text, "invalid CUDA device did not fail explicitly")
     rejection = suite / (name + "-invalid-device.json")
-    write_json(rejection, dict(command=[info["binary"], "doctor", "--device", "cuda:9"], exit_code=invalid.returncode, output=text, expected_failure=True))
-    return gate(suite, name, dict(passed=True, counts=counts, receipts=receipts, artifacts=artifacts([rejection])))
+    write_json(rejection, dict(command=invalid_command, exit_code=invalid.returncode, output=text, expected_failure=True))
+    return gate(suite, name, dict(passed=True, counts=counts, receipts=receipts, artifacts=artifacts([rejection, invalid_log])))
 
 
-def data_gate(suite, info):
+def data_gate(suite, info, budget):
     if (suite / "data-gate.json").exists():
         return checked_gate(suite, info, "data-gate")
     reports, receipts = {}, []
@@ -170,7 +294,7 @@ def data_gate(suite, info):
     for name, horizons in [*[(n, HORIZONS) for n in ETT], ("cement", CEMENT_COUNTS)]:
         for horizon in horizons:
             config = config_path(name, horizon)
-            receipt, output = execute(suite, info, f"data-{name}-{horizon}", [info["binary"], "data", "inspect", "--config", config, "--cache-dir", str(suite / "cache")])
+            receipt, output = execute(suite, info, f"data-{name}-{horizon}", [info["binary"], "data", "inspect", "--config", config, "--cache-dir", str(suite / "cache")], budget)
             report = json.loads(output)
             audit = report["window_audit"]
             require(audit["all_same_segment"] and audit["all_target_split"] and audit["checked"] == sum(report["window_counts"]), "window leakage")
@@ -210,6 +334,19 @@ def verify_entry(entry, suite, info):
     require(identity["model"] == "informer" and identity["device"] in info["devices"] and identity["source_sha256"] == info["source"]["source_sha256"], "entry identity differs")
     require(identity["config_sha256"] == info["inputs"][str(ROOT / config_path(name, horizon))]["sha256"], "entry config identity differs")
     verify_artifacts(entry["artifacts"])
+    gpu = int(identity["device"][-1])
+    if "approval_file_sha256" in info:
+        require(identity["gpu_uuid"] == info["approval"]["gpu_uuids"][gpu],
+                "entry GPU UUID differs")
+        for receipt in entry["receipts"]:
+            reservation = receipt["budget"]
+            require(reservation["gpus"] == [gpu]
+                    and reservation["gpu_uuids"] == [identity["gpu_uuid"]]
+                    and reservation["command"] == receipt["command"], "receipt GPU assignment differs")
+        training = entry["receipts"][0]["budget"]
+        observed = training.get("observed_compute_by_gpu", {}).get(identity["gpu_uuid"], {})
+        require(observed.get("uuid") == identity["gpu_uuid"]
+                and observed.get("pgid") == training["pgid"], "training GPU ownership was not observed")
     for receipt in entry["receipts"]:
         verify_receipt(receipt, info, suite)
     run = Path(entry["run"])
@@ -238,6 +375,9 @@ def verify_entry(entry, suite, info):
         manifest = read_json(best_dir / "manifest.json")
         require(manifest["format_version"] == 2 and manifest["upstream_sha"] == TSLIB_SHA and manifest["epoch"] == best["epoch"]
             and manifest["provenance"]["source_sha256"] == identity["source_sha256"] and evaluation["checkpoint_sha256"] == sha256(best_dir / "manifest.json"), "best checkpoint differs")
+        if "approval_file_sha256" in info:
+            recorded_gpu = manifest["provenance"]["environment"]["gpu_uuid_and_driver"].split(",")[0]
+            require(recorded_gpu == identity["gpu_uuid"], "checkpoint physical GPU differs")
         require((best_dir / "buffers.safetensors").stat().st_size > 0 and read_json(bundle_at(run, "last") / "trainer-state.json")["phase"] == "complete", "buffers/end state missing")
         require(len(epochs) == len(summary["epochs"]), "performance coverage differs")
         for row, epoch in zip(epochs, summary["epochs"]):
@@ -249,13 +389,18 @@ def verify_entry(entry, suite, info):
         require(result["wrapper_sha256"] == info["inputs"][str(ROOT / "tools/reference/run_informer.py")]["sha256"] and result["data_sha256"] == info["data"][cfg["data"]["path"]], "official wrapper/data differs")
         verify_artifacts({str(UPSTREAM / p): {"sha256": h, "bytes": (UPSTREAM / p).stat().st_size} for p, h in result["source_hashes"].items()})
         verify_artifacts({str(run / p): value for p, value in result["artifacts"].items()})
+        isolated = info["environment"].get("official_cuda_scope") == OFFICIAL_CUDA_SCOPE
+        logical_gpu = 0 if isolated else gpu
+        if isolated:
+            require(entry["receipts"][0]["cuda_visible_devices"] == identity["gpu_uuid"],
+                    "official CUDA visibility differs from its physical GPU")
         arguments = official_arguments(name, horizon, key_for(engine, name, horizon, seed))
-        arguments[arguments.index("--gpu") + 1] = identity["device"].split(":")[1]
+        arguments[arguments.index("--gpu") + 1] = str(logical_gpu)
         arguments[arguments.index("--root_path") + 1] = str(ROOT / "data/ETT-small") + os.sep
         arguments += ["--checkpoints", str(run / "checkpoints") + os.sep]
         require(result["arguments"] == arguments, "official arguments differ")
         resolved = read_json(run / "resolved-args.json")
-        require(resolved["model"] == "Informer" and resolved["use_gpu"] and resolved["gpu_type"] == "cuda" and resolved["gpu"] == int(identity["device"][-1]) and not resolved["use_amp"] and not resolved["use_multi_gpu"], "official device/precision differs")
+        require(resolved["model"] == "Informer" and resolved["use_gpu"] and resolved["gpu_type"] == "cuda" and resolved["gpu"] == logical_gpu and not resolved["use_amp"] and not resolved["use_multi_gpu"], "official device/precision differs")
         environment = read_json(run / "environment.json")
         require(environment["torch"] == info["environment"]["torch"] and environment["torch_sha"] == info["environment"]["torch_sha"] and environment["cuda"] == info["environment"]["cuda"] and environment["device"] == info["environment"]["gpus"][int(identity["device"][-1])], "official environment differs")
         log = (run / "stdout.log").read_text()
@@ -279,7 +424,7 @@ def verify_entry(entry, suite, info):
     require(memory["device"] == int(identity["device"][-1]), "memory observed wrong GPU")
 
 
-def run_cell(suite, info, cell, device):
+def run_cell(suite, info, cell, device, budget):
     engine, name, horizon, seed = cell
     key = key_for(*cell)
     destination = suite / "entries" / (key + ".json")
@@ -288,23 +433,27 @@ def run_cell(suite, info, cell, device):
         verify_entry(entry, suite, info)
         return entry
     context(suite)
-    require(shutil.disk_usage(ROOT).free > 5 * 2**30, "insufficient space for another experiment; retained artifacts are not deleted")
+    budget.check()
     run_id = key + "-" + dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
     run = suite / engine / run_id
-    identity = dict(engine=engine, dataset=name, horizon=horizon, seed=seed, model="informer", device=device, source_sha256=info["source"]["source_sha256"],
+    gpu = int(device[-1])
+    identity = dict(engine=engine, dataset=name, horizon=horizon, seed=seed, model="informer", device=device,
+        gpu_uuid=info["approval"]["gpu_uuids"][gpu], source_sha256=info["source"]["source_sha256"],
         config_sha256=info["inputs"][str(ROOT / config_path(name, horizon))]["sha256"])
     if engine == "rust":
         identity["binary_sha256"] = info["binary_files"][info["binary"]]["sha256"]
         command = [info["binary"], "train", "--config", config_path(name, horizon), "--seed", str(seed), "--device", device,
             "--cache-dir", str(suite / "cache"), "--output-root", str(run.parent), "--run-id", run_id]
-        receipt, output = execute(suite, info, key + "-train", command, observe=True, gpu=int(device[-1]))
-        second, result = execute(suite, info, key + "-evaluate", [info["binary"], "evaluate", "--checkpoint", str(run / "best"), "--device", device, "--output", str(run / "evaluation.json")])
+        receipt, output = execute(suite, info, key + "-train", command, budget, gpus=(gpu,), observe=True)
+        second, result = execute(suite, info, key + "-evaluate", [info["binary"], "evaluate", "--checkpoint", str(run / "best"), "--device", device, "--output", str(run / "evaluation.json")], budget, gpus=(gpu,))
         entry = dict(identity=identity, run=str(run), summary=json.loads(output), evaluation=json.loads(result), receipts=[receipt, second])
     else:
         import numpy as np
         arguments = official_arguments(name, horizon, key)
-        arguments[arguments.index("--gpu") + 1] = device[-1]
-        receipt, _ = execute(suite, info, key, [sys.executable, str(ROOT / "tools/reference/run_informer.py"), "--seed", str(seed), "--output", str(run), "--", *arguments], observe=True, gpu=int(device[-1]))
+        command = [sys.executable, str(ROOT / "tools/reference/run_informer.py"), "--seed", str(seed),
+                   "--output", str(run), "--", *arguments]
+        receipt, _ = execute(suite, info, key, command, budget, gpus=(gpu,), observe=True,
+                             cuda_visible_devices=identity["gpu_uuid"])
         log = (run / "stdout.log").read_text()
         settings = re.findall(r">+testing : (.+?)<+", log)
         require(len(settings) == 1, "official output setting missing")
@@ -320,7 +469,7 @@ def run_cell(suite, info, cell, device):
     return entry
 
 
-def run_matrix(suite, info, cells):
+def run_matrix(suite, info, cells, budget):
     jobs = queue.Queue()
     stopped = threading.Event()
     for cell in cells:
@@ -332,15 +481,21 @@ def run_matrix(suite, info, cells):
             except queue.Empty:
                 return
             try:
-                run_cell(suite, info, cell, device)
-            except BaseException:
+                run_cell(suite, info, cell, device, budget)
+            except BaseException as error:
                 stopped.set()
+                budget.cancel(f"{key_for(*cell)}: {type(error).__name__}: {error}")
                 raise
     # Every worker owns exactly one GPU; one sequential run/evaluation at a time.
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
         futures = [pool.submit(worker, device) for device in info["devices"]]
-        for future in futures:
-            future.result()
+        try:
+            for future in concurrent.futures.as_completed(futures):
+                future.result()
+        except BaseException as error:
+            stopped.set()
+            budget.cancel(f"ETT dispatch stopped: {type(error).__name__}: {error}")
+            raise
 
 
 def entries(suite, info):
@@ -350,7 +505,7 @@ def entries(suite, info):
     return rows
 
 
-def recompute(suite, info, rows):
+def recompute(suite, info, rows, budget):
     if (suite / "recompute.json").exists():
         return checked_gate(suite, info, "recompute")
     entry = next(r for r in rows if r["identity"]["dataset"] == "cement" and r["identity"]["horizon"] == 60 and r["identity"]["seed"] == 2021)
@@ -358,10 +513,10 @@ def recompute(suite, info, rows):
     directory.mkdir(parents=True, exist_ok=False)
     prediction = directory / "predictions.csv.gz"
     columns = ["窑喂料反馈", "窑头煤反馈", "分解炉内温度1反馈"]
-    receipt, output = execute(suite, info, "private-three-variable-export", [info["binary"], "predict", "--checkpoint", str(Path(entry["run"]) / "best"), "--device", entry["identity"]["device"], "--columns", ",".join(columns), "--output", str(prediction)])
+    receipt, output = execute(suite, info, "private-three-variable-export", [info["binary"], "predict", "--checkpoint", str(Path(entry["run"]) / "best"), "--device", entry["identity"]["device"], "--columns", ",".join(columns), "--output", str(prediction)], budget, gpus=(int(entry["identity"]["device"][-1]),))
     result = json.loads(output)
     require(result["metrics"] == entry["evaluation"]["metrics"] and result["checkpoint_sha256"] == entry["evaluation"]["checkpoint_sha256"] and result["data_sha256"] == PRIVATE_SHA and result["prediction_rows"] == 18574560, "export provenance or coverage differs")
-    second, _ = execute(suite, info, "private-independent-recompute", [sys.executable, str(ROOT / "tools/validation/recompute_predictions.py"), "--predictions", str(prediction), "--evaluation", str(Path(entry["run"]) / "evaluation.json"), "--columns", *columns, "--horizon", "60", "--output", str(directory / "independent.json")])
+    second, _ = execute(suite, info, "private-independent-recompute", [sys.executable, str(ROOT / "tools/validation/recompute_predictions.py"), "--predictions", str(prediction), "--evaluation", str(Path(entry["run"]) / "evaluation.json"), "--columns", *columns, "--horizon", "60", "--output", str(directory / "independent.json")], budget)
     independent = read_json(directory / "independent.json")
     require(independent["passed"] and independent["rows"] == 18574560 and len(independent["checks"]) == 6, "independent recomputation failed")
     return gate(suite, "recompute", dict(passed=True, result=independent, receipts=[receipt, second], artifacts=artifacts(list(directory.iterdir()))))
@@ -370,37 +525,60 @@ def recompute(suite, info, rows):
 def run(suite):
     from p3_reports import write_reports
     suite, info = context(suite)
+    require("approval_file_sha256" in info, "execution requires a current frozen ETT budget")
+    require(info["environment"]["official_cuda_scope"] == OFFICIAL_CUDA_SCOPE,
+            "execution requires a frozen official device mapping")
+    require_environment()
+    require(gpu_inventory(info["approval"]) == info["environment"]["physical_gpus"],
+            "frozen physical GPU environment differs")
     owner_lock = (suite / "executor.lock").open("a")
     fcntl.flock(owner_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     started = time.time()
-    owner = dict(pid=os.getpid(), started_utc=dt.datetime.now(dt.timezone.utc).isoformat(),
+    owner = dict(pid=os.getpid(), phase="ett", started_utc=dt.datetime.now(dt.timezone.utc).isoformat(),
         process_start_ticks=Path(f"/proc/{os.getpid()}/stat").read_text().split()[21], status="running", suite_sha256=sha256(suite / "suite.json"))
     write_json(suite / "executor.json", owner)
+    budget = None
     try:
-        quality(suite, info, "initial-quality")
-        data_gate(suite, info)
-        run_matrix(suite, info, matrix())
+        budget = Budget(suite, info["approval"], Path(os.environ["CARGO_TARGET_DIR"]), quality_root=ROOT)
+        budget.check()
+        checked_gate(suite, info, "preflight")
+        require(all(not path.name.startswith("rust-cement-") for path in (suite / "entries").glob("*.json")),
+                "the ETT budget does not cover cement entries")
+        quality(suite, info, "initial-quality", budget)
+        data_gate(suite, info, budget)
+        # Verify the exact previously stopped GPU1 cell before starting parallel dispatch.
+        run_cell(suite, info, GPU1_FIRST_CELL, "cuda:1", budget)
+        run_matrix(suite, info, [cell for cell in matrix() if cell != GPU1_FIRST_CELL], budget)
         rows = entries(suite, info)
-        reports = write_reports(suite, info, rows)
-        require(reports["d4"]["passed"], "D4 failed; original bounds and evidence retained; cement not started")
-        run_matrix(suite, info, matrix(cement=True))
-        rows = entries(suite, info)
-        reports = write_reports(suite, info, rows)
-        require(reports["passed"], "formal reports incomplete or failed")
-        recompute(suite, info, rows)
-        quality(suite, info, "final-quality")
+        require(len(rows) == len(matrix()), "ETT matrix incomplete")
+        budget.check()
+        reports = write_reports(suite, info, rows, docs_dir=suite / "reports")
+        budget.check()
         context(suite)
-        gate(suite, "final", dict(passed=True, formal_runs=len(rows), d4_passed=32, cement_passed=9,
-            recompute_checks=6, model_status="preview pending final independent evidence review", elapsed_seconds=time.time() - started))
-        owner["status"] = "execution_passed_pending_independent_review"
+        passed = reports["d4"]["passed"]
+        gate(suite, "ett-final", dict(passed=passed, ett_runs=len(rows),
+            d4_passed=sum(row["passed"] for row in reports["d4"]["rows"]), cement_runs=0,
+            elapsed_seconds=time.time() - started, artifacts=artifacts(
+                [suite / "d4.json", suite / "performance.json", *sorted((suite / "reports").glob("*.md"))])))
+        owner["status"] = "ett_passed_pending_independent_review" if passed else "ett_d4_failed"
+        require(passed, "D4 failed; original bounds and evidence retained; cement not started")
     except BaseException as error:
-        owner.update(status="failed", error=f"{type(error).__name__}: {error}")
+        if owner["status"] == "running":
+            owner["status"] = "failed"
+        owner["error"] = f"{type(error).__name__}: {error}"
+        if budget is not None:
+            budget.cancel(owner["error"])
         raise
     finally:
-        owner["ended_utc"] = dt.datetime.now(dt.timezone.utc).isoformat()
-        write_json(suite / "executor.json", owner)
-        fcntl.flock(owner_lock, fcntl.LOCK_UN)
-        owner_lock.close()
+        try:
+            if budget is not None:
+                budget.close()
+        finally:
+            owner["ended_utc"] = dt.datetime.now(dt.timezone.utc).isoformat()
+            try:
+                write_json(suite / "executor.json", owner)
+            finally:
+                owner_lock.close()
 
 
 def main():
@@ -408,15 +586,22 @@ def main():
     parser.add_argument("stage", choices=("freeze", "run", "verify"))
     parser.add_argument("--suite", required=True)
     parser.add_argument("--cuda-bin", default="target/linux-cuda/debug/ferrots")
+    parser.add_argument("--approval", type=Path, help="current ETT budget approval, required for freeze")
     args = parser.parse_args()
+    def interrupt(signum, _frame):
+        raise KeyboardInterrupt(f"received signal {signum}")
+    signal.signal(signal.SIGTERM, interrupt)
     if args.stage == "freeze":
-        freeze(args.suite, args.cuda_bin)
+        if args.approval is None:
+            parser.error("freeze requires --approval")
+        freeze(args.suite, args.cuda_bin, args.approval)
     elif args.stage == "run":
         run(args.suite)
     else:
         suite, info = context(args.suite)
         rows = entries(suite, info)
-        print(json.dumps(dict(accepted=len(rows), expected=105, suite=str(suite))))
+        expected = info.get("approval", {}).get("ett_runs", info["formal_runs"])
+        print(json.dumps(dict(accepted=len(rows), expected=expected, suite=str(suite))))
 
 
 if __name__ == "__main__":

@@ -156,7 +156,7 @@ def _show(values):
     return " / ".join(format(v, ".9g") for v in values)
 
 
-def write_reports(suite, info, entries):
+def write_reports(suite, info, entries, *, docs_dir=None):
     """Write complete reports when available, preserving failed D4 evidence.
 
     Callers verify immutable receipts and artifacts before passing entries. This
@@ -169,7 +169,7 @@ def write_reports(suite, info, entries):
     require(len(official) + len(rust) + len(cement) == len(entries), "unexpected report engine")
     for items, engine, private in ((official, "official", False), (rust, "rust", False), (cement, "rust", True)):
         _matrix(items, engine, cement=private, complete=False)
-    docs = ROOT / "docs/results"
+    docs = Path(docs_dir) if docs_dir is not None else ROOT / "docs/results"
     docs.mkdir(parents=True, exist_ok=True)
     source = info["source"]
     caption = f"Suite: {suite}. Runtime source: {source['source_sha256']}."
