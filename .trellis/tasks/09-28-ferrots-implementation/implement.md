@@ -25,4 +25,6 @@
 
 使用 `docs/environment.md` 的 Linux CUDA 命令与固定 Rust/CUDA 环境。各代码增量运行相关 CUDA 行为测试与 workspace fmt、CUDA Clippy/测试；训练和模型行为检查默认 CUDA。约三 CPU epoch 仅限 CUDA 失败后必要诊断，保留原错误且不替代验收。冻结新 suite 后，工具或运行时变化必须另建身份，不覆盖已接受证据。
 
-P3 当前 Linux CUDA 冻结套件 `20261201-current-source-linux-cuda-attempt-003` 已完成 105 次正式运行，ETT D4 为 32/32，水泥为 9/9。18,574,560 行独立复算、最终质量门和独立终审均通过。Informer 的冻结 CLI 仍显示 `preview`，P3 已完成本地提交与归档，详见[子任务实施记录](../archive/2026-12/09-28-p3-informer/implement.md)。20261014 旧套件仍为 D4 30/32、水泥 0/9，证据单独保留。WaveForM、P4 仍未启动，P2 剩余 CPU 和设备条款保持开放。
+P3 当前 Linux CUDA 冻结套件 `20261201-current-source-linux-cuda-attempt-003` 已完成 105 次正式运行，ETT D4 为 32/32，水泥为 9/9。18,574,560 行独立复算、最终质量门和独立终审均通过。Informer 的冻结 CLI 仍显示 `preview`，P3 已完成本地提交与归档，详见[子任务实施记录](../archive/2026-12/09-28-p3-informer/implement.md)。20261014 旧套件仍为 D4 30/32、水泥 0/9，证据单独保留。
+
+WaveForM 已绑定任务，停在来源审查步骤 1，WF-AC1 待明确参考执行依据。[WaveForM 实施记录](../10-13-waveform/implement.md) 记录了阻断证据。P4 和 P5 仍待审批，P2 剩余 CPU 和设备条款保持开放。

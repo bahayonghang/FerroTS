@@ -1,6 +1,6 @@
 # WaveForM 图增强小波预测
 
-父任务：09-28-ferrots-implementation。分支dev，状态planning。
+父任务 `09-28-ferrots-implementation`，分支 `dev`。当前证据见 [实施记录](implement.md)。
 
 ## Goal
 
