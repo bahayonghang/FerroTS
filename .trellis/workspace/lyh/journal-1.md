@@ -85,3 +85,37 @@ P1 的 19 步及内联质量审查已完成，AC1–AC10 全部通过。本轮�
 ### Next Steps
 
 - 从 P1 收尾后的 HEAD 创建 feat/p2-itransformer，完成 P2 规划后等待用户批准；批准前不执行 task.py start 或产品实施。
+
+
+## Session 4: P3 Informer 正式 CUDA 验收与归档
+<!-- trellis-session: v=2 fp=593de8df2bbb7c8d -->
+
+**Date**: 2026-12-06
+**Task**: P3 Informer 正式 CUDA 验收与归档
+**Branch**: `dev`
+
+### Summary
+
+正式 CUDA 105/105，ETT D4 32/32，水泥 9/9，独立终审通过并归档。
+
+### Main Changes
+
+- 归档至 .trellis/tasks/archive/2026-12/09-28-p3-informer，保留原套件与恢复证据。
+- 结果表和模型卡已同步，冻结 CLI 维持 preview。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `b05536430cdf11cdd44cde4d2fe1475547df3b03` | feat(validation): ✨ 完善 P3 CUDA 验收与续跑 |
+| `b48bd3d0216b9b816ec103154f3ed4da9b624d00` | docs(trellis): 📝 记录 P3 正式 CUDA 验收与独立终审 |
+| `6b78513308b1d9ad6d60700e57824a8b3a4e5015` | chore(task): 🔧 归档 P3 Informer 验收任务 |
+
+### Testing
+
+- [OK] 最终质量门含 132 项 Rust CUDA 测试。本次重新通过 149 项 Python 验证测试。
+- [OK] 复核归档及父任务上下文、私有数据保护和本地提交。
+
+### Status
+
+[OK] **Completed**
