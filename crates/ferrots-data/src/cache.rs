@@ -37,7 +37,13 @@ pub fn protocol_hash(spec: &DataSpec) -> Result<String> {
     normalized.path = PathBuf::new();
     normalized.cache_dir = PathBuf::new();
     normalized.cache_bypass = false;
-    Ok(hash_bytes(&serde_json::to_vec(&normalized)?))
+    let mut identity = serde_json::to_vec(&normalized)?;
+    if crate::preprocess::uses_row_continuity(spec) {
+        // Separate row-based windows from cached timestamp-segmented data and
+        // reject checkpoints whose window coverage used the older semantics.
+        identity.extend_from_slice(b"\ncustom-lsf-v1:row-continuity");
+    }
+    Ok(hash_bytes(&identity))
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CacheStats {

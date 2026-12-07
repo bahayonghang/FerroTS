@@ -1,8 +1,50 @@
 mod common;
 use ferrots_core::config::{
     CompareOp, DataSpec, DuplicatePolicy, GridSpec, MissingMode, RunRule, SortPolicy, SplitSpec,
+    WindowSpec,
 };
-use ferrots_data::{prepare, read_csv};
+use ferrots_data::{prepare, read_csv, windows::WindowIndex};
+
+#[test]
+fn custom_lsf_uses_row_order_across_duplicate_and_gap() {
+    let mut spec = common::csv(
+        concat!(
+            "date,x\n",
+            "2024-01-01 00:00:00,1\n2024-01-01 00:10:00,2\n",
+            "2024-01-01 00:10:00,3\n2024-01-01 00:20:00,4\n",
+            "2024-01-01 02:00:00,5\n2024-01-01 02:10:00,6\n",
+            "2024-01-01 02:20:00,7\n2024-01-01 02:30:00,8\n"
+        ),
+        &["x"],
+    );
+    spec.protocol_id = "custom-lsf-v1".into();
+    spec.interval_seconds = 600;
+    spec.sort = SortPolicy::Preserve;
+    spec.duplicates = DuplicatePolicy::Preserve;
+    spec.split = SplitSpec::Rows {
+        train_end: 6,
+        validation_end: 7,
+        test_end: 8,
+    };
+    let window = WindowSpec {
+        lookback: 2,
+        horizon: 1,
+        gap: 0,
+        stride: 1,
+    };
+    let rows = prepare(read_csv(&spec).unwrap(), &spec).unwrap();
+    let index = WindowIndex::build(&rows, &window).unwrap();
+    assert_eq!(index.counts, [4, 1, 1]);
+    assert_eq!(rows.segments.len(), 1);
+
+    spec.protocol_id = "engineering".into();
+    let time = prepare(read_csv(&spec).unwrap(), &spec).unwrap();
+    assert_eq!(time.segments.len(), 3);
+    assert_eq!(
+        WindowIndex::build(&time, &window).unwrap().counts,
+        [0, 1, 1]
+    );
+}
 
 fn synthetic(
     rows: usize,

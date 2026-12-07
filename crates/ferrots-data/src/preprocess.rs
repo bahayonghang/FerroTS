@@ -108,9 +108,18 @@ fn aggregate(frame: Frame, spec: &DataSpec) -> Result<Frame> {
     })
 }
 
+pub(crate) fn uses_row_continuity(spec: &DataSpec) -> bool {
+    spec.protocol_id == "custom-lsf-v1"
+        && spec.grid.is_none()
+        && spec.running.is_none()
+        && spec.missing.mode == MissingMode::Error
+        && matches!(spec.split, SplitSpec::Rows { .. } | SplitSpec::Ratio { .. })
+}
+
 fn segments(frame: &Frame, spec: &DataSpec) -> Result<Vec<Segment>> {
     let c = frame.width();
     let delta = spec.interval_seconds * 1_000_000;
+    let split_on_time = !uses_row_continuity(spec);
     let running_col = spec
         .running
         .as_ref()
@@ -147,7 +156,7 @@ fn segments(frame: &Frame, spec: &DataSpec) -> Result<Vec<Segment>> {
         }
     };
     for i in 0..frame.rows() {
-        if i > 0 && frame.timestamps[i] - frame.timestamps[i - 1] != delta {
+        if split_on_time && i > 0 && frame.timestamps[i] - frame.timestamps[i - 1] != delta {
             finish(&mut start, last_valid + 1, &mut result);
         }
         let state = if let (Some(rule), Some(j)) = (&spec.running, running_col) {

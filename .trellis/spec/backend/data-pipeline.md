@@ -17,6 +17,8 @@ Read this spec before changing core configuration, the data crate, data inspecti
 
 ETT uses fixed 12/4/4-month row boundaries and only the official prefix: 14,400 hourly rows or 57,600 minute rows. Both ETT families use timeenc=1, freq=h. Other public datasets do not acquire ETT row boundaries.
 
+For `custom-lsf-v1` with row or ratio splits, missing values rejected, and no grid or running rule, sequence continuity follows CSV row positions. Timestamp gaps and duplicates retained by the CSV policy do not end a span. This preprocessing distinction is in the protocol fingerprint used by caches and checkpoints.
+
 cement-twin-v1 retains all four approved adjustments in docs/datasets/cement-yangquan.md section 2.2: fill all 18 columns, exclude any still-incomplete minute from windows, keep the first duplicate, and split by full-segment cumulative-minute midpoints. Filled complete values are valid protocol targets. The generic engineering default supervises observed targets only. Keep both policies explicit in configuration.
 
 ## Scaler, cache and windows
