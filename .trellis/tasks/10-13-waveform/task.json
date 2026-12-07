@@ -23,8 +23,10 @@
   "relatedFiles": [
     ".trellis/tasks/10-13-waveform/prd.md",
     ".trellis/tasks/10-13-waveform/design.md",
-    ".trellis/tasks/10-13-waveform/implement.md"
+    ".trellis/tasks/10-13-waveform/implement.md",
+    ".trellis/tasks/10-13-waveform/research/protocol.md",
+    ".trellis/tasks/10-13-waveform/research/development-budget.md"
   ],
-  "notes": "Step 1 source and dependency audit recorded in research/sources.md. WF-AC1 remains open pending a supported author reference execution and adaptation route, or approval to revise the reference contract. Steps 2–5 have not started. Formal suite freeze and 129 training runs require separate approval.",
+  "notes": "Development steps 1–5 and WF-AC1 through WF-AC5 passed using the approved independent Python reference. Preview; formal matrix 0/129. See research/development-budget.md for evidence and approval limits. Formal suite freeze and training require separate approval.",
   "meta": {}
 }

@@ -2,21 +2,29 @@
 
 ## 来源与首关
 
-论文为[AAAI 2023 WaveForM](https://ojs.aaai.org/index.php/AAAI/article/view/26276)。固定作者仓库SHA为6d307ffe77f2b626b9f4993613d8a234bb80ea72，证据见research/sources.md。当前仓库无LICENSE、README引用的requirements.txt也不存在。首先确定可接受的实现/参考执行依据和依赖；无法确定则不进入源码复用及正式复现。论文独立实现与作者源码复用须区分，不自行为上游附许可。
+Rust 和 Python 均依据 [AAAI 2023 WaveForM](https://ojs.aaai.org/index.php/AAAI/article/view/26276) 的数学描述独立编写。Python 使用项目锁定的 PyTorch 矩阵运算与 autograd，Haar 算子夹具另用显式分析/合成矩阵及解析梯度交叉核验。固定作者提交仅用于静态研究和协议差异记录。证据见 [来源决定](research/sources.md)。
 
 ## 模型边界
 
 沿用ModelSpec/ForecastModel静态派发和现有TrainingSession。先实现Haar数学变换与边界规则，再共享图/膨胀卷积/MixHop及预测系数头，最后IDWT重建。只增模型自身需要的配置（固定可支持的wavelet、level、图top-k、模型宽度等），不先建通用小波插件或图框架。
 
-Candle 0.11.0的ConvTranspose1D反向不支持；候选IDWT为可导Haar解析组合，先验证所有切片、拼接、交错、缩放路径的梯度和边界；若无法满足参考语义，再评审最小专用CUDA前后向算子。DWT采用symmetric边界，不能凭常见padding替代。预测系数长度由参考DWT(L+H)-DWT(L)语义确定，重建只取明确的未来H步，不引入未来真实值。
+Candle 0.11.0 的 ConvTranspose1D 反向不支持。IDWT 用可导 Haar 解析组合，先验证切片、拼接、交错、缩放的梯度和边界。DWT 使用 symmetric 延拓。合成只返回未来 H 步，模型输入仅包含历史。
 
 图构造学习节点embedding，top-k离散索引固定tie规则，选中边权保持梯度；图可为C×C，记录O(C²)成本。先以C=7/18/21验证公共和水泥场景；Traffic的862节点成本留给P4预算。B=1不得删除batch轴，尾批全覆盖。
+
+### 独立实现的数学约定
+
+- Haar 按 `[A_J,D_1,…,D_J]` 排列。每一级把奇数长度的末样本复制一次，低通和高通分别为 `(even+odd)/√2`、`(even−odd)/√2`。逆变换逐级交错合成，并裁到该级原长。频带 `j` 的预测器读取 `ceil(L/2^j)` 个历史系数。合成时保留 `floor(L/2^j)` 个完整历史系数，补上 `ceil((L+H)/2^j)−floor(L/2^j)` 个预测系数，最后取 `[L,L+H)`。L 可整除 `2^j` 时与作者路径的长度差一致。其余情况预测横跨分界的系数，避免历史的对称复制固定部分未来。夹具验证每个未来时间点对预测系数存在梯度，包括 L1/H1 和 L97/H15。
+- 共享图用论文式 (8) 的两个可学习节点嵌入和 `α=3`。按每行边值降序取 top-k，相等时节点索引小者优先。仅在决定索引时脱离 autograd，输出用掩码乘原边权。按论文用 `Â=D⁻¹(A+I)` 和 `Âᵀ` 两个方向。
+- 每个频带单独建 GP。布局以 `[B,C,T,D]` 表示。`Y_0` 用逐点投影，`S_0` 用覆盖整段频带的单次时间投影 `[B,C,T]→[B,C,D]`，对应式 (12)–(13)。每层用核长 `[2,3,6,7]` 的左零填充因果膨胀卷积，层膨胀为 `1,2,4`，各分支 sigmoid 后拼接为 `Z_k`。两个方向各有独立的 `W_0,W_1,W_2`，传播 `H_{i+1}=0.05·H_0+0.95·H_i·Q`，其中 `Q` 取 `Â` 或 `Âᵀ`。正反向聚合相加得 `G_k`。
+- 论文给出 MixHop 更新和 skip 公式，未给出将图输出接入 skip 的完整张量路径。这里以 `τ=0.5` 定义 `S_k=(1−τ)S_{k−1}+τ·W_skip(mean_T(Z_k+G_k))`、`Y_k=(1−τ)Y_{k−1}+τ·W_res(S_k)`，其中后一项沿时间轴广播。逐点将 `Y_K+S_K` 投影为标量，施加训练 dropout，再沿时间轴将 `T` 个历史系数映射到该频带预测长度。此约定明确图输出、skip 对齐、预测头和 dropout 的连接方式。
+- 参数名与形状用于交换数值夹具。逐层前向和全参数梯度比较使用同一显式初始张量和真实 MSE，关闭随机 dropout 后比较算子。训练比较固定各自的种子与日程，Rust 使用已有基于 `forward_id` 的 dropout 流，Python 使用锁定 PyTorch 的随机流。独立进程恢复比较同一 Rust 随机流。
 
 ## 协议与日程
 
 论文切分70/20/10与官方loader70/10/20冲突。Rust和参考runner统一使用项目已冻结协议，明确这是同协议实现对齐；训练scaler只fit训练段。官方未主动固定seed且验证/测试drop_last，参考适配显式设置2021/2022/2023；验证/测试覆盖全部窗口、不shuffle，差异列入模型卡。不得把修改后的数值称论文原表复现。
 
-参考脚本Haar J=3、batch32、lr0.001、dropout0.30、top-k6、3层GNN；run.py默认最多100epoch、patience3。来源关核对每个字段与调度后冻结配置，不擅自套P2的10epoch。水泥工程profile单独注明；先测1–3 CUDA epoch估计129次预算，再批准完整运行。
+项目公共 profile 使用 Haar J=3、嵌入宽度 40、卷积宽度 32、batch32、LR 0.001、dropout 0.30、top-k6、3 层 GP、最多 100 epoch、patience 3。水泥工程 profile 保留现有工程上限 10 epoch、LR 0.0001。两者使用 Adam (`β₁=0.9, β₂=0.999, ε=1e-8, weight_decay=0`)、`type1` 和 FP32，训练独立打乱，三个切分保留尾批。仅以验证损失挑选 checkpoint，严格改善才更新 best。先测 1–3 CUDA epoch，再申请正式预算。
 
 ## 持久化与验收
 

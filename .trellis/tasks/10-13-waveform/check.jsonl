@@ -9,3 +9,5 @@
 {"file": "docs/datasets/cement-yangquan.md", "reason": "Private stable-segment protocol"}
 {"file": ".trellis/tasks/10-13-waveform/design.md", "reason": "Design and acceptance mechanisms"}
 {"file": ".trellis/tasks/10-13-waveform/implement.md", "reason": "Ordered validation and review gates"}
+{"file": ".trellis/tasks/10-13-waveform/research/protocol.md", "reason": "Frozen three protocols and independent Python/Rust preflight evidence"}
+{"file": ".trellis/tasks/10-13-waveform/research/development-budget.md", "reason": "Measured CUDA development evidence and formal stage approval caps"}
