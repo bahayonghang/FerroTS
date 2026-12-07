@@ -1,6 +1,6 @@
 # P3 Informer 复现
 
-父任务：`09-28-ferrots-implementation`。开发分支 `dev`，状态 `in_progress`。
+父任务：`09-28-ferrots-implementation`。开发分支 `dev`，状态 `completed`。
 
 ## Goal
 

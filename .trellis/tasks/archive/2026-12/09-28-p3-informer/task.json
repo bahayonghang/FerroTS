@@ -3,7 +3,7 @@
   "name": "p3-informer",
   "title": "P3 Informer 复现",
   "description": "ProbSparse、PrefixSum、ReplaceRows、MaxPool1d、BatchNorm、蒸馏与 decoder；无隐式平方级退化；ETT 与水泥实验",
-  "status": "in_progress",
+  "status": "completed",
   "dev_type": null,
   "scope": null,
   "package": null,
@@ -11,20 +11,20 @@
   "creator": "lyh",
   "assignee": "lyh",
   "createdAt": "2026-09-28",
-  "completedAt": null,
+  "completedAt": "2026-12-06",
   "branch": "dev",
   "base_branch": "main",
   "worktree_path": null,
-  "commit": "95ea51d3dcb4daaa3b082a1b8b1ae8a33193e44f",
+  "commit": "b48bd3d0216b9b816ec103154f3ed4da9b624d00",
   "pr_url": null,
   "subtasks": [],
   "children": [],
   "parent": "09-28-ferrots-implementation",
   "relatedFiles": [
-    ".trellis/tasks/09-28-p3-informer/prd.md",
-    ".trellis/tasks/09-28-p3-informer/design.md",
-    ".trellis/tasks/09-28-p3-informer/implement.md",
-    ".trellis/tasks/09-28-p3-informer/research/implementation-evidence.md",
+    ".trellis/tasks/archive/2026-12/09-28-p3-informer/prd.md",
+    ".trellis/tasks/archive/2026-12/09-28-p3-informer/design.md",
+    ".trellis/tasks/archive/2026-12/09-28-p3-informer/implement.md",
+    ".trellis/tasks/archive/2026-12/09-28-p3-informer/research/implementation-evidence.md",
     ".trellis/spec/backend/informer-training.md",
     "docs/models/informer.md"
   ],
@@ -39,9 +39,9 @@
     },
     "formal_total": 105,
     "budget": "runs/p3-development/20261018-budget-recheck/budget.json",
-    "evidence": ".trellis/tasks/09-28-p3-informer/research/implementation-evidence.md",
-    "next_step": "Confirm the Trellis Phase 3.4 local commit plan. The formal CUDA matrix, AC7-AC10 and independent final review passed. Step 9 remains open for delivery. The frozen CLI and registry report Informer preview.",
-    "formal_cuda_budget_review": ".trellis/tasks/09-28-p3-informer/research/formal-cuda-budget.md",
+    "evidence": ".trellis/tasks/archive/2026-12/09-28-p3-informer/research/implementation-evidence.md",
+    "next_step": "P3 archived after Linux CUDA formal acceptance and independent final review. The frozen Informer registry reports preview.",
+    "formal_cuda_budget_review": ".trellis/tasks/archive/2026-12/09-28-p3-informer/research/formal-cuda-budget.md",
     "cement_h60_export_probe": "runs/p3-development/20261201-cement-h60-export-probe-attempt-002/summary.json",
     "etth1_h720_gpu1_probe": "runs/p3-development/20261201-etth1-h720-gpu1-32steps/summary.json",
     "etth1_h720_cross_seed": "runs/p3-development/20261201-etth1-h720-cross-seed/summary.json",
@@ -139,7 +139,10 @@
     "current_cement_checkpoint_continuation": {
       "status_at_resume": "running",
       "launcher": "tools/validation/p3_cement_continue.sh",
-      "h15_start_optimizer_steps": {"2021": 37480, "2022": 9370},
+      "h15_start_optimizer_steps": {
+        "2021": 37480,
+        "2022": 9370
+      },
       "stop_and_checkpoint_proof": "runs/p3-development/20261201-formal-ett-launch-attempt-003/20261204-cement-checkpoint-continuation/stopped-and-checkpoints.json",
       "stop_and_checkpoint_proof_sha256": "5c70b5dac0eac93ecc9c74591c7d9a2e10295b834ec63443e8eeff70f5d29878",
       "live_resume_proof": "runs/p3-development/20261201-formal-ett-launch-attempt-003/20261204-cement-checkpoint-continuation/live-resume-proof.json",
@@ -178,7 +181,7 @@
       "waiting_proof_sha256": "7251c8e2c448c475c58a1c518a8d39c1d82304617b8a3da1e76314084e99a4ff"
     },
     "current_formal_final": {
-      "status": "independent_review_passed_pending_local_commit",
+      "status": "independent_review_passed_archived",
       "ett_runs": 96,
       "d4_passed": 32,
       "cement_runs": 9,
@@ -186,12 +189,16 @@
       "performance_rows": 105,
       "recompute_rows": 18574560,
       "review": "runs/p3-development/20261201-formal-ett-launch-attempt-003/20261207-final-review/independent-final-review.json",
-      "review_sha256": "a6f526dd05847a5182647f15e3bb4024cf0f8d4ea773341abb52d22c0e737dac"
+      "review_sha256": "a6f526dd05847a5182647f15e3bb4024cf0f8d4ea773341abb52d22c0e737dac",
+      "validation_commit": "b05536430cdf11cdd44cde4d2fe1475547df3b03"
     },
     "current_ett_checkpoint_continuation": {
       "launcher": "tools/validation/p3_ett_continue.sh",
       "reused_entries_at_start": 82,
-      "rust_ettm2_h192_start_optimizer_steps": {"2021": 3216, "2023": 1072},
+      "rust_ettm2_h192_start_optimizer_steps": {
+        "2021": 3216,
+        "2023": 1072
+      },
       "initial_failure_evidence": "runs/p3-development/20261201-formal-ett-launch-attempt-003/20261202-checkpoint-continuation/environment-failure.json",
       "live_resume_proof": "runs/p3-development/20261201-formal-ett-launch-attempt-003/20261202-capacity-rebound/live-resume-proof.json",
       "live_resume_proof_sha256": "e04cebaa4fcac688070fbae7bb12787257a6618ed8e88dad5181186dd93aa68b",

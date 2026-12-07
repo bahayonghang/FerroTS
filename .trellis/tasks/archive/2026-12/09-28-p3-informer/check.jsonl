@@ -5,7 +5,7 @@
 {"file": ".trellis/spec/backend/itransformer-training.md", "reason": "Static dispatch checkpoint resume and current CUDA boundary"}
 {"file": "docs/datasets/ett.md", "reason": "ETT fixed protocol"}
 {"file": "docs/datasets/cement-yangquan.md", "reason": "Private stable-segment protocol"}
-{"file": ".trellis/tasks/09-28-p3-informer/design.md", "reason": "Design and acceptance mechanisms"}
-{"file": ".trellis/tasks/09-28-p3-informer/implement.md", "reason": "Ordered validation and review gates"}
+{"file": ".trellis/tasks/archive/2026-12/09-28-p3-informer/design.md", "reason": "Design and acceptance mechanisms"}
+{"file": ".trellis/tasks/archive/2026-12/09-28-p3-informer/implement.md", "reason": "Ordered validation and review gates"}
 {"file": ".trellis/spec/backend/informer-training.md", "reason": "Informer sparse operators, buffers and sampling contracts"}
-{"file": ".trellis/tasks/09-28-p3-informer/research/implementation-evidence.md", "reason": "Verified development evidence and pending formal budget"}
+{"file": ".trellis/tasks/archive/2026-12/09-28-p3-informer/research/implementation-evidence.md", "reason": "Verified development and formal acceptance evidence"}

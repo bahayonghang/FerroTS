@@ -32,7 +32,7 @@ Complexity checks record encoder and decoder self/cross score/mask shapes at L96
 
 The runtime source SHA256 is `8a39414aa10f879daa0dd692590a26fd17460b6f362c170965a465ae04a06a47`. ETT passed all 32 D4 comparisons across 48 official and 48 Rust runs. Cement passed all 9 coverage checks and records 108 original-unit comparisons. The independent H60 seed 2021 calculation covered 18,574,560 prediction rows, and all six discrepancies from evaluation were at most `1.08e-12`. Informer's tested cement means were higher than the historical iTransformer means in all 108 comparison cells. The suite covers Linux CUDA on two RTX 4090 GPUs. Full CPU training was out of scope.
 
-The formal tables are in [ETT comparison](../results/p3-informer-ett.md), [cement comparison](../results/p3-informer-cement.md), and [CUDA performance](../results/p3-informer-performance.md). The acceptance and recovery records are indexed by the [P3 implementation evidence](../../.trellis/tasks/09-28-p3-informer/research/implementation-evidence.md).
+The formal tables are in [ETT comparison](../results/p3-informer-ett.md), [cement comparison](../results/p3-informer-cement.md), and [CUDA performance](../results/p3-informer-performance.md). The acceptance and recovery records are indexed by the [P3 implementation evidence](../../.trellis/tasks/archive/2026-12/09-28-p3-informer/research/implementation-evidence.md).
 
 ## Upstream license
 

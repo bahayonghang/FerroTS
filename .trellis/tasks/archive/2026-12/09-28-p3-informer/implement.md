@@ -1,6 +1,6 @@
 # Informer 实施计划
 
-状态 in_progress。用户已于 2026-10-13 授权按顺序实施；开发门已通过，正式矩阵预算已于 2026-10-13 获用户批准。证据见 research/implementation-evidence.md。
+状态 completed。用户已于 2026-10-13 授权按顺序实施；开发门已通过，正式矩阵预算已于 2026-10-13 获用户批准。证据见 research/implementation-evidence.md。
 
 1. [x] 冻结TSLib来源/许可、官方profile、fixture manifest、AC、CUDA预算和磁盘估算。
 2. [x] 实现PrefixSum、采样score、top-query、ReplaceRows及蒸馏算子；CUDA前后向夹具、边界、scan峰值和shape门通过（AC1–AC3）。
@@ -10,7 +10,7 @@
 6. [x] 跑L96/192/384/768/1536复杂度门、CUDA短训练及阶段性能；通过后冻结suite并审批正式矩阵预算（AC2、AC3、AC9）。
 7. [x] 官方ETT48+RustETT48，校验身份/退出/全窗口，计算32项D4；失败保留证据，不改门槛（AC7）。
 8. [x] 水泥9次，108格分变量报告；H60/seed2021三变量18,574,560行独立复算6项（AC8）。
-9. [ ] 最终质量与独立证据审阅，更新模型卡/registry/报告，核对105次及未执行项，提交并按真实状态收尾（AC9、AC10）。
+9. [x] 最终质量与独立证据审阅，更新模型卡/registry/报告，核对105次及未执行项，提交并按真实状态收尾（AC9、AC10）。
 
 ## 验证与产物
 
@@ -31,11 +31,11 @@ git diff --check
 
 ## 当前执行边界
 
-### 2026-12-07 UTC 正式 CUDA 验收完成，等待本地提交确认
+### 2026-12-07 UTC 正式 CUDA 验收、独立终审与本地交付完成
 
 H60 seed 2022 在 GPU1 从第 27,987 步续跑，最终完成 4 轮、37,316 步，验证选中第 1 轮并完成全部 103,192 个测试窗口。正式套件覆盖 ETT 96/96、D4 32/32、水泥 9/9 和 105 条性能记录。108 格水泥原单位聚合通过独立复核，且 Informer 的误差均值在 108 格均高于历史 iTransformer。H60 seed 2021 对 18,574,560 行双重复算，正式门六项最大误差 1.08e-12，额外独立实现最大误差 1.42e-14。Rust CUDA 132 项和 Python 149 项通过。
 
-独立终审通过。结果表和模型卡已同步，冻结 CLI 与 registry 均显示 `preview`。水泥阶段实际使用 36.779 GPU 小时，阶段增量磁盘峰值约 4.64 GiB。第 9 步待 Trellis 3.4 的本地提交确认，任务仍为 `in_progress`。见 [实施证据](research/implementation-evidence.md)。
+独立终审通过。结果表和模型卡已同步，冻结 CLI 与 registry 均显示 `preview`。水泥阶段实际使用 36.779 GPU 小时，阶段增量磁盘峰值约 4.64 GiB。第 9 步已按 Trellis 流程完成本地提交和归档。见 [实施证据](research/implementation-evidence.md)。
 
 ### 2026-12-06 UTC 水泥 8/9，等待 H60 最后一项续跑
 
