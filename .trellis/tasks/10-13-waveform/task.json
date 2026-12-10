@@ -27,6 +27,81 @@
     ".trellis/tasks/10-13-waveform/research/protocol.md",
     ".trellis/tasks/10-13-waveform/research/development-budget.md"
   ],
-  "notes": "Development steps 1–5 and WF-AC1 through WF-AC5 passed using the approved independent Python reference. Preview; formal matrix 0/129. See research/development-budget.md for evidence and approval limits. Formal suite freeze and training require separate approval.",
-  "meta": {}
+  "notes": "Preview. Paired ETT96 completed with 32/32 alignment; the native ETT96 baseline remains 28/32. Weather24 passed data and C21 CUDA qualification. The formal matrix resumed under the same frozen suite and cumulative budget after a settled GPU-ownership interruption. WF-AC6 remains open.",
+  "meta": {
+    "formal_ett": {
+      "suite": "runs/waveform-acceptance/20261207-ett-attempt-001",
+      "suite_sha256": "0c9553d8bff7281529d59f16b85cbae672858bf2cd3eda57fbab54cfbeacf1cd",
+      "approved_runs": 96,
+      "approved_gpu_seconds": 684000,
+      "approved_disk_bytes": 32212254720,
+      "recovery": "recoveries/20261208T014628446108Z/recovery.json",
+      "accepted_at_recovery": 54,
+      "completed_at_utc": "2026-12-08T03:49:09Z",
+      "completed_runs": 96,
+      "alignment_passed": false,
+      "alignment_checks_passed": 28,
+      "alignment_checks_total": 32,
+      "gpu_seconds_used": 21525.141556432704,
+      "disk_peak_bytes": 1185120256
+    },
+    "ett_seed2021_rng_diagnostic": {
+      "directory": "runs/waveform-development/ett-rng-replay-attempt-001",
+      "completed_runs": 2,
+      "gpu_seconds_used": 198.46021486097015,
+      "disk_peak_bytes": 233349120
+    },
+    "ett_seed2022_2023_rng_diagnostic": {
+      "directory": "runs/waveform-development/ett-rng-replay-attempt-002",
+      "completed_runs": 4,
+      "gpu_seconds_used": 462.1794028709992,
+      "disk_peak_bytes": 285655040,
+      "paired_comparison_checks_passed": 4,
+      "paired_comparison_checks_total": 4,
+      "three_seed_comparison_sha256": "66ddf580425e68a6e40cbf59695d5a458b8cb1364779f4a7991f87eb168546f4"
+    },
+    "formal_ett_paired": {
+      "suite": "runs/waveform-acceptance/20261208-ett-paired-rng-v1",
+      "suite_sha256": "e7a81f433911d2c525843c651ebd76d195bb87e5c633dadacbd272e710848b3f",
+      "protocol": "ett-lsf-v1-paired-rng-v1",
+      "approved_runs": 96,
+      "approved_gpu_seconds": 54000,
+      "approved_disk_bytes": 32212254720,
+      "preflight_profiles": 16,
+      "rng_plans": 48,
+      "controller_pid_at_start": 1284173,
+      "controller_state": "completed",
+      "completed_at_utc": "2026-12-08T10:14:26Z",
+      "completed_runs": 96,
+      "alignment_checks_passed": 32,
+      "alignment_checks_total": 32,
+      "within_native_threshold_checks": 32,
+      "comparison_sha256": "df91d3df6883a60f090d2cb3b67a9af283b85a53860e2cfaf70106a06733b2ed",
+      "gpu_seconds_used": 20858.2210582252,
+      "disk_peak_bytes": 2035658752
+    },
+    "weather_stage_request": {
+      "data_preflight": "runs/waveform-development/20261209-weather-readiness-attempt-001/preflight.json",
+      "budget": "runs/waveform-development/20261209-weather-readiness-attempt-001/weather-budget.json",
+      "preflight_profiles": 4,
+      "status": "approved",
+      "requested_runs": 24,
+      "requested_gpu_seconds": 360000,
+      "requested_disk_bytes": 37580963840
+    },
+    "formal_weather_paired": {
+      "suite_directory": "runs/waveform-acceptance/20261209-weather-paired-rng-v1",
+      "suite_sha256": "66385023a4887f59698533754b742107e0a939d40f66c6f4931aa2e6461068f0",
+      "protocol": "custom-lsf-v1-weather-paired-rng-v1",
+      "approved_runs": 24,
+      "approved_gpu_seconds": 360000,
+      "approved_disk_bytes": 37580963840,
+      "controller_pid_at_start": 1702222,
+      "controller_state": "running",
+      "cuda_commands_before_wait": 0,
+      "qualification_cases_passed": 2,
+      "latest_resume_pid": 1750485,
+      "latest_resume": "recoveries/20261209T101105656284Z/recovery.json"
+    }
+  }
 }

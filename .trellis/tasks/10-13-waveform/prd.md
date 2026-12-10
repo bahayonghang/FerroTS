@@ -28,7 +28,7 @@
 - [x] WF-AC3：CUDA Haar 正逆变换、图构造、MixHop、卷积和逐层前向满足 `atol=1e-5, rtol=1e-4`，真实损失下参数梯度满足 `atol=1e-4, rtol=1e-3`，非退化路径梯度存在。见 [实施记录](implement.md)。
 - [x] WF-AC4：CUDA 夹具覆盖奇偶长度、L/H 不整除 `2^J`、H15/30/60、B=1 与小尾批形状，输出 `[B,H,C]`；正逆重建与参考边界相符，IDWT 真实损失可反传。
 - [x] WF-AC5：CUDA 实际数据一轮短训和合成两轮独立进程恢复通过。权重、Adam 矩、状态和预测的最大差为 0，计数、RNG 和游标一致；验证保持训练对象的命名状态不变。见 [开发证据](research/development-budget.md)。
-- [ ] WF-AC6：ETT96 和 Weather24 正常完成，全部 120 个公共运行有完整身份、覆盖与退出证据。ETT32 及 Weather8 项同协议 MSE/MAE 的 Rust 与独立 Python 三种子均值之差不超过 `max(2σ, 0.02 × |μ|)`，`μ`、`σ` 取独立 Python 的三种子均值和总体标准差（`ddof=0`）。该门适用于本任务，不追改父任务 D4。
+- [ ] WF-AC6：ETT96 和 Weather24 正常完成，全部 120 个公共运行有完整身份、覆盖与退出证据。ETT 采用已批准的[配对随机输入协议](research/paired-protocol.md)。ETT32 及 Weather8 项同协议 MSE/MAE 的 Rust 与独立 Python 三种子均值之差不超过 `max(2σ, 0.02 × |μ|)`，`μ`、`σ` 取对应 Python 参考的三种子均值和总体标准差（`ddof=0`）。该门适用于本任务，不追改父任务 D4。
 - [ ] WF-AC7：水泥9/9完成、108格分变量均值/标准差；H60/seed2021三变量18,574,560行独立复算6项误差<1e-6。
 - [ ] WF-AC8：129条性能记录，节点图/小波各阶段显存与耗时可核验；CLI/模型卡/registry/检查点一致，最终CUDA质量门通过。全部门通过前为preview。
 
