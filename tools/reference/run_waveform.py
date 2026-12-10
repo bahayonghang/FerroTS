@@ -1,10 +1,12 @@
-"""Bounded CUDA development runner for the independent WaveForM reference.
+"""Independent WaveForM reference: bounded development and approved ETT runs.
 
-No formal matrix execution is exposed. Each invocation creates a new attempt.
+Each invocation creates a new immutable attempt; the ETT controller owns budgets.
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
+import importlib.metadata
 import json
 import os
 from pathlib import Path
@@ -22,7 +24,27 @@ from waveform_data import ROOT, digest, load_dataset
 
 
 def write_json(path: Path, value) -> None:
-    path.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    """Publish complete JSON atomically, retaining prior content on failure."""
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    content = json.dumps(value, indent=2, sort_keys=True, allow_nan=False) + "\n"
+    stream = temporary.open("x", encoding="utf-8")
+    try:
+        with stream:
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+        sync_directory(path.parent)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def sync_directory(path: Path) -> None:
+    descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
 
 
 def synchronize(device: torch.device) -> None:
@@ -32,7 +54,7 @@ def synchronize(device: torch.device) -> None:
 def setup(args) -> tuple[torch.device, dict]:
     device = torch.device(args.device)
     if device.type != "cuda" or not torch.cuda.is_available():
-        raise RuntimeError("the development runner requires explicitly available CUDA")
+        raise RuntimeError("the reference runner requires explicitly available CUDA")
     torch.cuda.set_device(device)
     torch.backends.cuda.matmul.allow_tf32 = False
     torch.backends.cudnn.allow_tf32 = False
@@ -50,18 +72,37 @@ def setup(args) -> tuple[torch.device, dict]:
     return device, dict(python=sys.version, torch=torch.__version__, torch_sha=torch.version.git_version,
                         cuda=torch.version.cuda, numpy=np.__version__, device=str(device),
                         gpu_name=properties.name, gpu_uuid=uuid, dtype="float32", tf32=False,
+                        cudnn=torch.backends.cudnn.version(), cudnn_deterministic=True,
+                        cudnn_benchmark=False, interpreter_sha256=digest(Path(sys.executable).resolve()),
+                        packages={dist.metadata["Name"]: dist.version for dist in importlib.metadata.distributions()},
                         cuda_visible_devices=os.environ.get("CUDA_VISIBLE_DEVICES"))
 
 
-def checkpoint(destination, model, optimizer, epoch, best_epoch, best_loss, stale, generator):
+def checkpoint(destination, model, optimizer, epoch, best_epoch, best_loss, stale, generator,
+               histories=None, optimizer_steps=None):
     directory = destination / "checkpoints" / f"epoch-{epoch:03d}"
-    directory.mkdir(parents=True, exist_ok=False)
+    if directory.exists():
+        raise FileExistsError(directory)
+    staging = directory.with_name(f".{directory.name}.staging")
+    staging.mkdir(parents=True, exist_ok=False)
     save_file({name: value.detach().cpu().contiguous() for name, value in model.named_parameters()},
-              directory / "model.safetensors")
+              staging / "model.safetensors")
     torch.save(dict(optimizer=optimizer.state_dict(), epoch=epoch, best_epoch=best_epoch,
                     best_loss=best_loss, stale=stale, torch_rng=torch.get_rng_state(),
                     cuda_rng=torch.cuda.get_rng_state_all(), shuffle_rng=generator.get_state(),
-                    numpy_rng=np.random.get_state(), python_rng=random.getstate()), directory / "state.pt")
+                    numpy_rng=np.random.get_state(), python_rng=random.getstate(),
+                    optimizer_steps=optimizer_steps, next_epoch=epoch + 1,
+                    scheduler="type1", boundary="after_validation_before_next_epoch"), staging / "state.pt")
+    if histories is not None:
+        write_json(staging / "history.json", histories)
+    for path in staging.iterdir():
+        with path.open("rb") as stream:
+            os.fsync(stream.fileno())
+    write_json(staging / "manifest.json", dict(format_version=1, epoch=epoch,
+               files={path.name: dict(bytes=path.stat().st_size, sha256=digest(path))
+                      for path in staging.iterdir() if path.is_file()}))
+    os.rename(staging, directory)
+    sync_directory(directory.parent)
     relative = str(directory.relative_to(destination))
     write_json(destination / f"last-{epoch:03d}.json", dict(epoch=epoch, path=relative))
     if best_epoch == epoch:
@@ -91,7 +132,8 @@ def evaluate(model, data, origins, horizon, device, original_units=False):
         count += error.shape[0] * error.shape[1]
     if count == 0:
         raise ValueError("evaluation has zero valid elements")
-    result = dict(windows=len(origins), elements=count * len(data.columns),
+    result = dict(windows=len(origins), samples=len(origins), elements=count * len(data.columns),
+                  batches=(len(origins) + 31) // 32, tail_batch_size=(len(origins) - 1) % 32 + 1,
                   mse=(squared.sum() / (count * len(data.columns))).item(),
                   mae=(absolute.sum() / (count * len(data.columns))).item())
     if original_units:
@@ -106,20 +148,29 @@ def smoke(args, destination, device, receipt):
     from waveform import WaveForM
 
     data = load_dataset(args.dataset)
+    expected_data = getattr(args, "expected_data_sha256", None)
+    if expected_data is not None and data.sha256 != expected_data:
+        raise ValueError(f"data SHA256 mismatch: expected {expected_data}, got {data.sha256}")
     origins = data.origins(args.horizon)
     receipt["data"] = dict(name=data.name, path=data.path, sha256=data.sha256,
-                           columns=data.columns, windows=[len(part) for part in origins])
+                           columns=data.columns, windows=[len(part) for part in origins],
+                           window_counts=dict(zip(("train", "validation", "test"), map(len, origins))),
+                           origins_sha256={split: hashlib.sha256(part.astype("<i8").tobytes()).hexdigest()
+                               for split, part in zip(("train", "validation", "test"), origins)})
     lr = 0.0001 if args.dataset == "cement" else 0.001
     config = dict(channels=len(data.columns), lookback=96, horizon=args.horizon,
                   levels=3, node_dim=40, width=32, top_k=6, layers=3, dropout=0.30)
     receipt["model"] = config
     receipt["training"] = dict(batch_size=32, initial_lr=lr, scheduler="type1", patience=3,
                                beta1=0.9, beta2=0.999, epsilon=1e-8, weight_decay=0,
-                               epochs=args.epochs, max_steps=args.max_steps, seed=args.seed)
+                               epochs=args.epochs, max_steps=args.max_steps, seed=args.seed,
+                               drop_last=False, checkpoint_history="all", selection="strict_validation_mse_decrease",
+                               test_policy="once_after_training_from_best_checkpoint")
     write_json(destination / "scaler.json", dict(columns=data.columns, mean=data.mean.tolist(),
                                                   scale=data.scale.tolist(), train_rows=data.train_rows))
     write_json(destination / "resolved-config.json", dict(model=config, training=receipt["training"],
                                                           data=receipt["data"]))
+    write_json(destination / "receipt.json", receipt)
     model = WaveForM(**config).to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=lr, betas=(0.9, 0.999), eps=1e-8, weight_decay=0)
     generator = torch.Generator().manual_seed(args.seed)
@@ -159,6 +210,7 @@ def smoke(args, destination, device, receipt):
         train_seconds = time.perf_counter() - begin
         entry = dict(epoch=epoch, lr=epoch_lr, train_mse=squared / elements, train_windows=windows,
                      train_elements=elements, train_seconds=train_seconds, steps=steps,
+                     train_batches=(windows + 31) // 32, train_tail_batch_size=(windows - 1) % 32 + 1,
                      complete_training_epoch=not bounded)
         if not bounded:
             begin = time.perf_counter()
@@ -174,22 +226,36 @@ def smoke(args, destination, device, receipt):
         # Store the learning rate that applies at the next epoch boundary.
         for group in optimizer.param_groups:
             group["lr"] = lr * 0.5 ** max(epoch - 1, 0)
+        epochs.append(entry)
+        checkpoint_begin = time.perf_counter()
         directory = checkpoint(destination, model, optimizer, epoch, best_epoch,
-                               best_loss if np.isfinite(best_loss) else None, stale, generator)
+                               best_loss if np.isfinite(best_loss) else None, stale, generator,
+                               histories=epochs, optimizer_steps=steps)
         if best_epoch == epoch:
             best_directory = directory
-        epochs.append(entry)
+        receipt.setdefault("checkpoint_seconds_by_epoch", {})[str(epoch)] = time.perf_counter() - checkpoint_begin
         write_json(destination / "epochs.json", epochs)
+        receipt.update(epochs_completed=epoch, optimizer_steps=steps, best_epoch=best_epoch,
+                       best_validation_mse=best_loss if np.isfinite(best_loss) else None,
+                       last_checkpoint=str(directory.relative_to(destination)), stale_epochs=stale)
+        if best_directory is not None:
+            receipt["best_checkpoint"] = str(best_directory.relative_to(destination))
+        write_json(destination / "receipt.json", receipt)
         print(json.dumps(entry), flush=True)
         if bounded or stale >= 3:
             break
-    receipt.update(optimizer_steps=steps, best_epoch=best_epoch, bounded=bool(args.max_steps))
+    receipt.update(optimizer_steps=steps, best_epoch=best_epoch, bounded=bool(args.max_steps),
+                   stop_reason="bounded_steps" if args.max_steps else "patience" if stale >= 3 else "max_epochs")
     if best_directory is not None and not args.max_steps:
         model.load_named_parameters(load_file(best_directory / "model.safetensors", device=str(device)))
         begin = time.perf_counter()
         metrics = evaluate(model, data, origins[2], args.horizon, device, original_units=True)
         synchronize(device)
-        metrics.update(best_epoch=best_epoch, test_seconds=time.perf_counter() - begin)
+        if not np.isfinite(metrics["mse"]) or not np.isfinite(metrics["mae"]):
+            raise FloatingPointError("non-finite test metrics")
+        metrics.update(best_epoch=best_epoch, test_seconds=time.perf_counter() - begin,
+                       scale="standardized", test_passes=1,
+                       checkpoint=str(best_directory.relative_to(destination)))
         write_json(destination / "metrics.json", metrics)
         receipt["metrics"] = metrics
 
@@ -294,38 +360,63 @@ def fixture(args, destination, device, receipt):
                values="fixture.safetensors: input/target/output/loss/grad.input/grad.graph.raw/grad.param.<name> plus traces"))
 
 
-def main():
+def sha256_argument(value):
+    if len(value) != 64 or any(character not in "0123456789abcdef" for character in value.lower()):
+        raise argparse.ArgumentTypeError("expected a 64-character SHA256 hex digest")
+    return value.lower()
+
+
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     subparsers = parser.add_subparsers(dest="command", required=True)
-    for name in ("smoke", "fixture"):
+    for name in ("smoke", "fixture", "ett"):
         sub = subparsers.add_parser(name, allow_abbrev=False)
         sub.add_argument("--output", type=Path, required=True)
-        sub.add_argument("--device", default="cuda:0")
-        sub.add_argument("--expected-gpu-uuid")
-        sub.add_argument("--seed", type=int, choices=(2021, 2022, 2023), default=2021)
+        sub.add_argument("--device", default="cuda:0", choices=("cuda:0",) if name == "ett" else None,
+                         required=name == "ett")
+        sub.add_argument("--expected-gpu-uuid", required=name == "ett")
+        sub.add_argument("--seed", type=int, choices=(2021, 2022, 2023), default=2021, required=name == "ett")
         if name == "smoke":
             sub.add_argument("--dataset", choices=("ETTh1", "ETTh2", "ETTm1", "ETTm2", "Weather", "cement"), required=True)
             sub.add_argument("--horizon", type=int, required=True)
             sub.add_argument("--epochs", type=int, choices=(1, 2, 3), default=1)
             sub.add_argument("--max-steps", type=int)
-    args = parser.parse_args()
+        elif name == "ett":
+            sub.add_argument("--dataset", choices=("ETTh1", "ETTh2", "ETTm1", "ETTm2"), required=True)
+            sub.add_argument("--horizon", type=int, choices=(96, 192, 336, 720), required=True)
+            sub.add_argument("--expected-data-sha256", type=sha256_argument, required=True)
+            sub.set_defaults(epochs=100, max_steps=None)
+    args = parser.parse_args(argv)
     if args.command == "smoke" and (args.horizon < 1 or (args.max_steps is not None and args.max_steps < 1)):
         parser.error("horizon and max-steps must be positive")
-    destination = args.output.resolve()
-    if not destination.is_relative_to((ROOT / "runs").resolve()):
+    if not args.output.resolve().is_relative_to((ROOT / "runs").resolve()):
         parser.error("output must be inside ignored runs/")
+    return args
+
+
+def main():
+    args = parse_args()
+    destination = args.output.resolve()
     destination.mkdir(parents=True, exist_ok=False)
-    receipt = dict(format_version=1, purpose="development_only", status="running", command=sys.argv,
+    receipt = dict(format_version=1, purpose="formal_ett" if args.command == "ett" else "development_only",
+                   status="running", command=sys.argv,
                    seed=args.seed, source_hashes={name: digest(Path(__file__).parent / name)
-                        for name in ("waveform.py", "waveform_data.py", "run_waveform.py", "uv.lock")},
+                        for name in ("waveform.py", "waveform_data.py", "run_waveform.py", "uv.lock", "pyproject.toml")},
+                   expected_data_sha256=getattr(args, "expected_data_sha256", None),
+                   expected_gpu_uuid=args.expected_gpu_uuid,
                    git_head=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip())
     write_json(destination / "receipt.json", receipt)
     begin = time.perf_counter()
     device = None
     try:
+        if args.command == "ett":
+            from waveform_data import PUBLIC
+            actual = digest(ROOT / PUBLIC[args.dataset])
+            if actual != args.expected_data_sha256:
+                raise ValueError(f"data SHA256 mismatch: expected {args.expected_data_sha256}, got {actual}")
         device, receipt["environment"] = setup(args)
         write_json(destination / "receipt.json", receipt)
-        if args.command == "smoke":
+        if args.command in ("smoke", "ett"):
             smoke(args, destination, device, receipt)
         else:
             fixture(args, destination, device, receipt)
